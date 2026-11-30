@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="css/visao.css">
 <link rel="stylesheet" href="css/investimentos.css">
 <link rel="stylesheet" href="css/relatorios.css?v=2">
+<link rel="stylesheet" href="css/planilha.css?v=3">
 </head>
 <body>
 <a class="skip-link" href="#mainContent">Ir para o conteúdo</a>
@@ -86,6 +87,17 @@
 <symbol id="i-corners-out" viewBox="0 0 256 256"><path d="M160 48h48v48M96 208H48v-48M208 160v48h-48M48 96V48h48" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-fit-width" viewBox="0 0 256 256"><path d="M32 56v144M224 56v144M72 128h112M96 100l-28 28 28 28M160 100l28 28-28 28" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-ellipsis-v" viewBox="0 0 256 256"><circle cx="128" cy="60" r="16"/><circle cx="128" cy="128" r="16"/><circle cx="128" cy="196" r="16"/></symbol>
+<symbol id="i-sort" viewBox="0 0 256 256"><path d="M80 200V56M44 92l36-36 36 36M176 56v144M140 164l36 36 36-36" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-sort-up" viewBox="0 0 256 256"><path d="M128 208V48M72 104l56-56 56 56" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-sort-down" viewBox="0 0 256 256"><path d="M128 48v160M72 152l56 56 56-56" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-equals" viewBox="0 0 256 256"><path d="M48 96h160M48 160h160" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="round"/></symbol>
+<symbol id="i-arrow-up-right-b" viewBox="0 0 256 256"><path d="M64 192 192 64M88 64h104v104" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-arrow-down-b" viewBox="0 0 256 256"><path d="M128 40v176M64 152l64 64 64-64" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-file-xls" viewBox="0 0 256 256"><path d="M152 32H64a8 8 0 0 0-8 8v176a8 8 0 0 0 8 8h128a8 8 0 0 0 8-8V80z" fill="none" stroke="currentColor" stroke-width="16" stroke-linejoin="round"/><path d="M152 32v48h48" fill="none" stroke="currentColor" stroke-width="16" stroke-linejoin="round"/><path d="m96 124 48 60M144 124l-48 60" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round"/></symbol>
+<symbol id="i-file-pdf" viewBox="0 0 256 256"><path d="M152 32H64a8 8 0 0 0-8 8v176a8 8 0 0 0 8 8h128a8 8 0 0 0 8-8V80z" fill="none" stroke="currentColor" stroke-width="16" stroke-linejoin="round"/><path d="M152 32v48h48" fill="none" stroke="currentColor" stroke-width="16" stroke-linejoin="round"/><text x="128" y="184" text-anchor="middle" font-size="62" font-weight="800" font-family="Arial, sans-serif" fill="currentColor">PDF</text></symbol>
+<symbol id="i-funnel" viewBox="0 0 256 256"><path d="M40 56h176l-68 80v64l-40 16v-80z" fill="none" stroke="currentColor" stroke-width="16" stroke-linejoin="round"/></symbol>
+<symbol id="i-image" viewBox="0 0 256 256"><rect x="32" y="48" width="192" height="160" rx="10" fill="none" stroke="currentColor" stroke-width="16"/><circle cx="96" cy="100" r="16"/><path d="m32 176 56-56 48 48 32-32 56 56" fill="none" stroke="currentColor" stroke-width="16" stroke-linejoin="round"/></symbol>
+<symbol id="i-rotate-ccw" viewBox="0 0 256 256"><path d="M48 64v48h48" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/><path d="M56 112a80 80 0 1 1 8 70" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round"/></symbol>
 </svg>
 <!-- ICON_SPRITE:END -->
 
@@ -141,8 +153,8 @@
       <header class="page-head">
         <div>
           <div class="page-date"><svg class="i i-sm"><use href="#i-ph-calendar-blank"/></svg><span id="today"></span></div>
-          <h1 id="pageTitle">Visão Geral</h1>
-          <p class="page-sub" id="pageSub">Resumo financeiro, compromissos e <span class="sub-x">situação do seu </span>patrimônio</p>
+          <h1 id="pageTitle">Visão geral</h1>
+          <p class="page-sub" id="pageSub">Resumo financeiro, compromissos e movimentações<span class="sub-x"> do período</span></p>
         </div>
         <div class="head-actions">
           <label class="select-ico"><svg class="i i-sm"><use href="#i-ph-calendar-blank"/></svg><select class="select" id="period" aria-label="Período"></select></label>
@@ -153,73 +165,78 @@
 
       <!-- ============ VISÃO GERAL ============ -->
       <section class="view active" id="view-overview">
-        <div class="ov-top">
-          <div class="ov-months" id="ovMonths"></div>
-          <div class="ov-stats" id="ovStats"></div>
-        </div>
+        <div class="fx-kpis fx-mkpis" id="ovKpisM" aria-label="Resumo do mês"></div>
+        <div class="fx-months" id="ovMonths"></div>
+        <div class="fx-stats" id="ovStats"></div>
 
-        <div class="row ov-row">
-          <div class="block ov-next">
-            <div class="block-head">
-              <div class="bh"><span class="bh-ico"><svg class="i"><use href="#i-ph-calendar-blank"/></svg></span><div><div class="block-title">Próximos vencimentos</div><div class="block-meta">Pagamentos e cobranças ainda sem baixa</div></div></div>
-              <button class="link" data-go="pagamentos">Ver pagamentos<svg class="i i-sm"><use href="#i-ph-arrow-right"/></svg></button>
+        <div class="fx-ov-mid">
+          <div class="block fx-card ov-next">
+            <div class="fx-card-head">
+              <span class="fx-head-ico"><svg class="i"><use href="#i-ph-calendar-blank"/></svg></span>
+              <div class="fx-head-txt"><div class="fx-card-title">Próximos vencimentos</div><div class="fx-card-meta">Contas e compromissos com vencimento nos próximos dias.</div></div>
+              <button type="button" class="fx-btn-ghost" data-go="pagamentos">Ver todos</button>
             </div>
-            <div class="table-wrap sheet-wrap overview-sheet">
-              <table class="sheet">
-                <thead><tr><th>Vencimento</th><th>Descrição</th><th class="col-cat">Categoria</th><th>Prazo</th><th class="t-right">Valor</th></tr></thead>
+            <div class="fx-grid-wrap">
+              <table class="fx-grid fx-grid-next">
+                <thead><tr><th class="col-date">Vencimento</th><th>Descrição</th><th class="col-cat">Categoria</th><th class="t-right col-val">Valor (R$)</th></tr></thead>
                 <tbody id="numNext"></tbody>
               </table>
             </div>
           </div>
 
-          <div class="block ov-cat">
-            <div class="block-head">
-              <div class="bh"><span class="bh-ico"><svg class="i"><use href="#i-ph-seal-check"/></svg></span><div><div class="block-title">Despesas por categoria</div><div class="block-meta" id="catMeta"></div></div></div>
+          <div class="block fx-card ov-cat">
+            <div class="fx-card-head">
+              <span class="fx-head-ico"><svg class="i"><use href="#i-ph-chart-line-up"/></svg></span>
+              <div class="fx-head-txt"><div class="fx-card-title">Despesas por categoria <span class="fx-title-sub" id="catMeta"></span></div></div>
             </div>
-            <div class="donut-box" id="catTop"></div>
+            <div class="donut-box fx-donut-box" id="catTop"></div>
           </div>
+
+          <div class="fx-side" id="ovSide"></div>
         </div>
 
-        <div class="row ov-row ov-row-b">
-          <div class="block overview-recent">
-            <div class="block-head">
-              <div class="bh"><span class="bh-ico"><svg class="i"><use href="#i-ph-arrows-down-up"/></svg></span><div><div class="block-title">Últimos lançamentos</div><div class="block-meta">Movimentações, pagamentos, cobranças e documentação</div></div></div>
-              <div class="ov-tabs" id="recentTabs" role="tablist" aria-label="Tipo de lançamento">
-                <button type="button" data-ovtab="all" class="on">Todos</button><button type="button" data-ovtab="mov">Movimentações</button><button type="button" data-ovtab="pag">Pagamentos</button><button type="button" data-ovtab="cob">Cobranças</button><button type="button" data-ovtab="doc">Documentação</button>
-              </div>
-              <button class="link" data-go="transactions" id="recentMore">Ver todos<svg class="i i-sm"><use href="#i-ph-arrow-right"/></svg></button>
+        <div class="fx-ov-bottom">
+          <div class="block fx-card overview-recent">
+            <div class="fx-card-head">
+              <span class="fx-head-ico"><svg class="i"><use href="#i-ph-stack"/></svg></span>
+              <div class="fx-head-txt"><div class="fx-card-title">Últimos lançamentos</div><div class="fx-card-meta">Movimentações, pagamentos, cobranças e documentação do período.</div></div>
+              <button type="button" class="fx-btn-ghost fx-monly" data-go="transactions">Ver todos</button>
             </div>
-            <div class="table-wrap sheet-wrap overview-sheet">
-              <table class="sheet">
-                <thead><tr><th>Data</th><th>Descrição</th><th class="col-cat">Categoria</th><th class="col-acc">Conta</th><th class="col-orig">Tipo</th><th>Situação</th><th class="t-right">Valor</th></tr></thead>
+            <div class="fx-tabs" id="recentTabs" role="tablist" aria-label="Tipo de lançamento">
+              <button type="button" data-ovtab="all" class="on">Todos</button><button type="button" data-ovtab="mov">Movimentações</button><button type="button" data-ovtab="pag">Pagamentos</button><button type="button" data-ovtab="cob">Cobranças</button><button type="button" data-ovtab="doc">Documentação</button>
+            </div>
+            <div class="fx-filters fx-filters-ov">
+              <label class="fx-field fx-search"><span>Buscar</span>
+                <span class="search"><svg class="i"><use href="#i-search"/></svg><input class="input" id="oq" placeholder="Descrição, categoria ou conta..." aria-label="Buscar lançamentos"></span></label>
+              <label class="fx-field"><span>Tipo</span>
+                <select class="select" id="oKind" aria-label="Tipo"><option value="all">Todos</option><option value="income">Receita</option><option value="expense">Despesa</option><option value="doc">Documentação</option></select></label>
+              <label class="fx-field"><span>Categoria</span><select class="select" id="oCat" aria-label="Categoria"><option value="all">Todas</option></select></label>
+              <label class="fx-field"><span>Conta</span><select class="select" id="oAcc" aria-label="Conta"><option value="all">Todas</option></select></label>
+              <label class="fx-field"><span>Situação</span>
+                <select class="select" id="oSit" aria-label="Situação"><option value="all">Todas</option><option value="done">Pago / recebido</option><option value="open">Agendado</option><option value="late">Atrasado</option></select></label>
+              <button type="button" class="fx-btn-ghost fx-more" id="oMore" aria-expanded="false"><svg class="i i-sm"><use href="#i-funnel"/></svg>Mais filtros</button>
+              <label class="fx-field fx-extra" hidden><span>Comprovante</span>
+                <select class="select" id="oProof" aria-label="Comprovante"><option value="all">Todos</option><option value="with">Com comprovante</option><option value="without">Sem comprovante</option></select></label>
+              <button type="button" class="fx-btn-ghost fx-extra" id="oClear" hidden><svg class="i i-sm"><use href="#i-x"/></svg>Limpar filtros</button>
+            </div>
+            <div class="fx-grid-wrap">
+              <table class="fx-grid fx-grid-recent">
+                <thead><tr><th class="col-date">Data</th><th>Descrição</th><th class="col-cat">Categoria</th><th class="col-acc">Conta</th><th class="col-type">Tipo</th><th class="col-sit">Situação</th><th class="t-right col-val">Valor (R$)</th><th class="col-proof">Comprovante</th><th class="col-act">Ações</th></tr></thead>
                 <tbody id="recentRows"></tbody>
               </table>
             </div>
+            <div class="fx-foot" id="recentFoot"></div>
           </div>
 
-          <div class="block overview-pending">
-            <div class="block-head">
-              <div class="bh"><span class="bh-ico"><svg class="i"><use href="#i-ph-clipboard-text"/></svg></span><div><div class="block-title">Compromissos pendentes</div><div class="block-meta" id="pendingMeta"></div></div></div>
+          <div class="block fx-card fx-resumo">
+            <div class="fx-card-head">
+              <span class="fx-head-ico"><svg class="i"><use href="#i-ph-chart-bar"/></svg></span>
+              <div class="fx-head-txt"><div class="fx-card-title">Resumo do período</div></div>
             </div>
-            <div class="commit-sum" id="commitSum"></div>
-            <div class="task-list" id="pendingList"></div>
-          </div>
-        </div>
-
-        <div class="row ov-row ov-row-c">
-          <div class="block ov-acc">
-            <div class="block-head">
-              <div class="bh"><span class="bh-ico"><svg class="i"><use href="#i-ph-bank"/></svg></span><div><div class="block-title">Contas</div></div></div>
-              <button class="link" data-go="accounts">Gerenciar<svg class="i i-sm"><use href="#i-ph-arrow-right"/></svg></button>
-            </div>
-            <div class="acc-list" id="accSummary"></div>
-          </div>
-          <div class="block ov-inv">
-            <div class="block-head">
-              <div class="bh"><span class="bh-ico"><svg class="i"><use href="#i-ph-chart-bar"/></svg></span><div><div class="block-title">Investimentos</div><div class="block-meta" id="invTopMeta"></div></div></div>
-              <button class="link" data-go="investments">Ver todos<svg class="i i-sm"><use href="#i-ph-arrow-right"/></svg></button>
-            </div>
-            <div class="inv-top" id="invTop"></div>
+            <table class="fx-resumo-table">
+              <thead><tr><th>Indicador</th><th class="t-right">Valor (R$)</th></tr></thead>
+              <tbody id="ovResumo"></tbody>
+            </table>
           </div>
         </div>
       </section>
@@ -267,63 +284,71 @@
       <!-- ============ MOVIMENTAÇÕES ============ -->
 
       <section class="view" id="view-transactions">
-        <div class="block mov-kpis" id="movKpis" aria-label="Resumo das movimentações"></div>
+        <div class="fx-kpis" id="movKpis" aria-label="Resumo das movimentações"></div>
 
-        <div class="block mov-main">
-          <div class="block-head mov-head">
-            <div class="bh">
-              <span class="bh-ico"><svg class="i"><use href="#i-ph-arrows-down-up"/></svg></span>
-              <div><div class="block-title">Lançamentos do período</div><div class="block-meta" id="movMeta">Carregando movimentações...</div></div>
-            </div>
-            <div class="mov-head-actions">
-              <button type="button" class="btn btn-sm mov-clear" id="movClear" hidden><svg class="i i-sm"><use href="#i-x"/></svg>Limpar filtros</button>
+        <div class="block fx-card mov-main">
+          <div class="fx-mbar">
+            <div class="fx-mbar-meta" id="movMetaM"></div>
+            <div class="fx-mbar-row">
+              <span class="search"><svg class="i"><use href="#i-search"/></svg><input class="input" id="qm" placeholder="Buscar lançamento" aria-label="Buscar lançamento"></span>
+              <button type="button" class="fx-btn-ghost fx-filter-btn" id="movFilterBtn" aria-expanded="false" aria-controls="movFilters"><svg class="i"><use href="#i-funnel"/></svg>Filtros<span class="fx-filter-n" id="movFilterN" hidden></span></button>
             </div>
           </div>
-          <div class="toolbar mov-toolbar">
-            <label class="mov-field mov-search"><span>Buscar</span>
+          <div class="fx-sheet-backdrop" id="movSheetBg" hidden></div>
+          <div class="fx-filters fx-filters-mov" id="movFilters">
+            <div class="fx-sheet-head"><strong>Filtros</strong><button type="button" class="fx-sheet-x" id="movSheetClose" aria-label="Fechar filtros"><svg class="i"><use href="#i-x"/></svg></button></div>
+            <label class="fx-field fx-search"><span>Buscar</span>
               <span class="search"><svg class="i"><use href="#i-search"/></svg>
-                <input class="input" id="q" placeholder="Descrição, pessoa ou categoria" aria-label="Buscar movimentações"></span>
+                <input class="input" id="q" placeholder="Descrição, pessoa ou categoria..." aria-label="Buscar movimentações"></span>
             </label>
-            <label class="mov-field"><span>Tipo</span>
+            <label class="fx-field"><span>Tipo</span>
               <select class="select" id="fKind" aria-label="Tipo">
-                <option value="all">Todos os tipos</option>
+                <option value="all">Todos</option>
                 <option value="income">Receitas</option>
                 <option value="expense">Despesas</option>
               </select>
             </label>
-            <label class="mov-field"><span>Conta</span><select class="select" id="fAccount" aria-label="Conta"></select></label>
-            <label class="mov-field"><span>Origem</span>
+            <label class="fx-field"><span>Conta</span><select class="select" id="fAccount" aria-label="Conta"></select></label>
+            <label class="fx-field"><span>Origem</span>
               <select class="select" id="fOrigin" aria-label="Origem do lançamento">
                 <option value="all">Toda origem</option>
                 <option value="avulso">Lançamentos avulsos</option>
                 <option value="programacao">Pagamento/cobrança</option>
               </select>
             </label>
-            <label class="mov-field"><span>Situação</span>
+            <label class="fx-field"><span>Situação</span>
               <select class="select" id="fStatus" aria-label="Situação do lançamento">
                 <option value="all">Todas</option>
                 <option value="received">Recebido</option>
                 <option value="paid">Pago</option>
               </select>
             </label>
+            <div class="fx-tool-actions">
+              <button type="button" class="fx-btn-ghost mov-clear" id="movClear" hidden title="Limpar filtros"><svg class="i i-sm"><use href="#i-x"/></svg>Limpar</button>
+              <button type="button" class="fx-btn-xls" id="movXls" title="Baixar planilha Excel dos lançamentos filtrados"><svg class="i"><use href="#i-file-xls"/></svg>Excel</button>
+              <button type="button" class="fx-btn-pdf" id="movPdf" title="Gerar PDF dos lançamentos filtrados"><svg class="i"><use href="#i-file-pdf"/></svg>PDF</button>
+              <button type="button" class="btn btn-primary fx-btn-new" data-open="tx"><svg class="i i-sm"><use href="#i-plus"/></svg>Novo lançamento</button>
+            </div>
+            <button type="button" class="btn btn-primary fx-sheet-ok" id="movSheetOk">Ver lançamentos</button>
           </div>
-          <div class="table-wrap sheet-wrap mov-sheet excel-sheet">
-            <table class="sheet excel-table">
+          <div class="fx-grid-wrap fx-grid-scroll">
+            <table class="fx-grid fx-grid-mov">
               <thead><tr>
-                <th class="col-date">Data</th>
-                <th>Descrição</th>
-                <th class="col-cat">Categoria</th>
-                <th class="col-acc">Conta</th>
-                <th class="col-orig">Origem</th>
-                <th class="col-sit">Situação</th>
-                <th class="t-right col-val">Valor</th>
+                <th class="col-date"><button type="button" class="fx-sort" data-msort="date">Data</button></th>
+                <th class="col-desc"><button type="button" class="fx-sort" data-msort="description">Descrição</button></th>
+                <th class="col-cat"><button type="button" class="fx-sort" data-msort="category">Categoria</button></th>
+                <th class="col-acc"><button type="button" class="fx-sort" data-msort="account">Conta</button></th>
+                <th class="col-orig"><button type="button" class="fx-sort" data-msort="origin">Origem</button></th>
+                <th class="col-sit"><button type="button" class="fx-sort" data-msort="status">Situação</button></th>
+                <th class="t-right col-val"><button type="button" class="fx-sort" data-msort="value">Valor (R$)</button></th>
                 <th class="col-proof">Comprovante</th>
                 <th class="col-act">Ações</th>
               </tr></thead>
               <tbody id="allRows"></tbody>
             </table>
           </div>
-          <div class="mov-footer" id="movFooter" aria-live="polite"></div>
+          <div class="fx-mlist" id="allRowsM"></div>
+          <div class="fx-foot fx-foot-mov" id="movFooter" aria-live="polite"></div>
         </div>
       </section>
 
@@ -556,13 +581,23 @@
 
 <nav class="tabbar" id="tabbar" aria-label="Navegação principal no celular">
   <button data-view="overview" class="active"><svg class="i"><use href="#i-ph-house"/></svg><span>Início</span></button>
-  <button data-view="transactions"><svg class="i"><use href="#i-ph-list-bullets"/></svg><span>Lançamentos</span></button>
+  <button data-view="transactions"><svg class="i"><use href="#i-ph-list-bullets"/></svg><span>Extrato</span></button>
+  <button type="button" class="tab-add" data-open="tx" aria-label="Lançar"><span class="tab-add-in"><svg class="i"><use href="#i-ph-plus"/></svg></span><span class="tab-add-txt">Lançar</span></button>
   <button data-view="pagamentos" data-tab-tasks><svg class="i"><use href="#i-ph-calendar-blank"/></svg><span>Prazos</span><span class="nav-badge" data-task-badge="all" hidden></span></button>
-  <button type="button" class="tab-add" data-open="tx" aria-label="Novo lançamento"><span class="tab-add-in"><svg class="i"><use href="#i-ph-plus"/></svg></span></button>
-  <button data-view="accounts"><svg class="i"><use href="#i-ph-bank"/></svg><span>Contas</span></button>
-  <button data-view="investments"><svg class="i"><use href="#i-ph-chart-bar"/></svg><span>Investir</span></button>
-  <button data-view="reports"><svg class="i"><use href="#i-ph-file-text"/></svg><span>Relatórios</span></button>
+  <button type="button" id="tabMore" aria-expanded="false" aria-controls="moreSheet"><svg class="i"><use href="#i-ellipsis"/></svg><span>Mais</span></button>
 </nav>
+<div class="fx-sheet-backdrop" id="moreSheetBg" hidden></div>
+<div class="fx-more-sheet" id="moreSheet" role="dialog" aria-label="Mais opções" hidden>
+  <div class="fx-sheet-head"><strong>Mais</strong><button type="button" class="fx-sheet-x" data-more-close aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <button type="button" data-view="accounts"><svg class="i"><use href="#i-ph-bank"/></svg>Contas</button>
+  <button type="button" data-view="investments"><svg class="i"><use href="#i-ph-chart-bar"/></svg>Investimentos</button>
+  <button type="button" data-view="reports"><svg class="i"><use href="#i-ph-presentation-chart"/></svg>Relatórios</button>
+  <button type="button" data-view="audit" data-audit-only class="is-hidden"><svg class="i"><use href="#i-ph-clipboard-text"/></svg>Auditoria</button>
+  <div class="fx-more-sep"></div>
+  <div class="fx-more-user" id="moreUser"></div>
+  <button type="button" data-more-proxy="btnTrocarSistema"><svg class="i"><use href="#i-ph-arrows-left-right"/></svg>Trocar sistema</button>
+  <button type="button" data-more-proxy="btnSair" class="is-exit"><svg class="i"><use href="#i-ph-sign-out"/></svg>Sair</button>
+</div>
 
 <!-- ============ MODAIS ============ -->
 <div class="modal-backdrop" id="modal-tx">
@@ -831,6 +866,6 @@
 <datalist id="payeeList"></datalist>
 
 <script src="js/comprovantes.js"></script>
-<script src="js/app.js?v=74"></script>
+<script src="js/app.js?v=77"></script>
 </body>
 </html>

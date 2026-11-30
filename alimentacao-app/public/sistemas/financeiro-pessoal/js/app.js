@@ -20,13 +20,13 @@
     'Recebimentos': 'cat-coins', 'Demais categorias': 'cat-squares-four',
   };
   const TITLES = {
-    overview: 'Visão Geral', transactions: 'Movimentações',
+    overview: 'Visão geral', transactions: 'Movimentações',
     pagamentos: 'Pagamentos', cobrancas: 'Cobranças', documentacao: 'Documentação',
     accounts: 'Contas', investments: 'Investimentos', reports: 'Relatórios', audit: 'Auditoria',
   };
   const SUBTITLES = {
-    overview: 'Resumo financeiro, compromissos e <span class="sub-x">situação do seu </span>patrimônio',
-    transactions: 'Tudo o que entrou e saiu no mês',
+    overview: 'Resumo financeiro, compromissos e movimentações<span class="sub-x"> do período</span>',
+    transactions: 'Lançamentos financeiros do período',
     pagamentos: 'Contas a pagar e o que já foi pago', cobrancas: 'Valores a receber e o que já entrou',
     documentacao: 'Documentos e prazos a cumprir',
     accounts: 'Saldos das contas e carteiras', investments: 'Aplicações e evolução do patrimônio',
@@ -283,6 +283,17 @@
   const TASK_PAGE = 8;
   let movPage = 1;
   const MOV_PAGE = 10;
+  let movSort = { key: 'date', dir: -1 };
+  let movFiltered = [];
+  const MOV_SORT = {
+    date: x => txStamp(x),
+    description: x => String(x.description || ''),
+    category: x => String(x.category || 'Outros'),
+    account: x => String(accName(x.account)),
+    origin: x => txOrigin(x),
+    status: x => (x.kind === 'income' ? 'Recebido' : 'Pago'),
+    value: x => value(x),
+  };
   let taskSort = { key: null, dir: 1 };
   let chartMode = 'line';
   try { chartMode = localStorage.getItem('mf:chart') || 'line'; } catch { /* */ }
@@ -391,35 +402,123 @@
     }));
   }
 
+  /* Planilha (Movimentações e Visão geral): cor fixa por categoria, valores e paginação */
+  const FX_PALETTE = ['#1f6fe5', '#16a34a', '#f59e0b', '#e8457f', '#8b5cf6', '#14b8a6', '#f97316', '#0ea5e9'];
+  const CAT_COLORS = {
+    'Moradia': '#1f6fe5', 'Alimentação': '#f59e0b', 'Transporte': '#8b5cf6', 'Saúde': '#e8457f', 'Lazer': '#14b8a6',
+    'Compras': '#f97316', 'Contas da casa': '#0ea5e9', 'Outros': '#94a3b8', 'Salário': '#16a34a', 'Renda extra': '#22c55e',
+    'Rendimentos': '#059669', 'Recebimentos': '#16a34a', 'Documentação': '#64748b', 'Demais categorias': '#94a3b8',
+  };
+  const catColor = c => {
+    if (CAT_COLORS[c]) return CAT_COLORS[c];
+    let h = 0;
+    for (const ch of String(c || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return FX_PALETTE[h % FX_PALETTE.length];
+  };
+  const catCell = c => `<span class="fx-cat"><i style="background:${catColor(c)}"></i><span>${esc(c)}</span></span>`;
+  /** Valor no padrão da planilha: saída com "−", entrada sem sinal. */
+  const fxMoney = n => (finiteMoney(n) < 0 ? `− ${money(Math.abs(n))}` : money(n));
+  const fxCls = n => (n < 0 ? 'neg' : n > 0 ? 'pos' : 'zero');
+  function fxPager(page, pages, attr) {
+    const nums = [];
+    for (let i = 1; i <= pages; i++) {
+      if (i === 1 || i === pages || Math.abs(i - page) <= 1) nums.push(i);
+      else if (nums.at(-1) !== '…') nums.push('…');
+    }
+    return `<div class="fx-pager">
+      <button type="button" class="fx-pg" ${attr}="${page - 1}" ${page <= 1 ? 'disabled' : ''} aria-label="Página anterior">${icon('chevron-left', 'i-sm')}</button>
+      ${nums.map(n => n === '…' ? '<span class="fx-pg-gap">…</span>'
+        : `<button type="button" class="fx-pg ${n === page ? 'on' : ''}" ${attr}="${n}" ${n === page ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
+      <button type="button" class="fx-pg" ${attr}="${page + 1}" ${page >= pages ? 'disabled' : ''} aria-label="Próxima página">${icon('chevron-right', 'i-sm')}</button>
+    </div>`;
+  }
+  /** Miniatura clicável do comprovante (a imagem real entra em hydrateReceiptPreviews). */
+  function fxProof(x) {
+    if (!x.receiptId) return '<span class="fx-none">—</span>';
+    return `<button type="button" class="fx-thumb" data-receipt="${esc(x.receiptId)}" data-rtx="${esc(x.id)}" title="Abrir comprovante" aria-label="Abrir comprovante">
+      <span class="fx-thumb-frame" data-receipt-thumb="${esc(x.receiptId)}">${icon('file-text', 'i-sm')}</span></button>`;
+  }
+  /** Valores em destaque nunca cortam: reduz a fonte até caber na caixa (mín. 11px). */
+  const FX_FIT = '.fx-kpi-txt strong, .fx-mcell strong, .fx-stat-txt strong, .fx-side-big, #taskKpis .kpi-value, .acc-kpi-val, .fx-tot b, .fx-mitem-val, .fx-occ-val';
+  function fxFitText(root = document) {
+    root.querySelectorAll(FX_FIT).forEach(el => {
+      el.style.fontSize = '';
+      if (!el.clientWidth) return;
+      let size = parseFloat(getComputedStyle(el).fontSize);
+      let guard = 0;
+      while (el.scrollWidth > el.clientWidth + 1 && size > 11 && guard++ < 30) {
+        size -= 0.5;
+        el.style.fontSize = `${size}px`;
+      }
+    });
+  }
+  let fxFitTimer = 0;
+  window.addEventListener('resize', () => { clearTimeout(fxFitTimer); fxFitTimer = setTimeout(() => fxFitText(), 120); });
+
+  /** Quatro indicadores do mês: lançamentos, receitas, despesas e resultado. */
+  function fxKpis(list) {
+    const inc = sum(list, 'income'), exp = sum(list, 'expense'), res = inc - exp;
+    const nIn = list.filter(x => x.kind === 'income').length, nOut = list.length - nIn;
+    return `
+      <div class="block fx-kpi is-blue"><span class="fx-kpi-ico">${icon('arrow-left-right')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Lançamentos</span><strong class="num">${list.length}</strong><small>Registros no período</small></div></div>
+      <div class="block fx-kpi is-green"><span class="fx-kpi-ico">${icon('arrow-up-right-b')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Receitas</span><strong class="num pos">${money(inc)}</strong><small>${nIn ? `${nIn} entrada${nIn === 1 ? '' : 's'} no mês` : 'Entradas no mês'}</small></div></div>
+      <div class="block fx-kpi is-red"><span class="fx-kpi-ico">${icon('arrow-down-b')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Despesas</span><strong class="num neg">${money(exp)}</strong><small>${nOut ? `${nOut} saída${nOut === 1 ? '' : 's'} no mês` : 'Saídas no mês'}</small></div></div>
+      <div class="block fx-kpi is-teal ${res < 0 ? 'is-neg' : ''}"><span class="fx-kpi-ico">${icon('equals')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Resultado</span><strong class="num ${res < 0 ? 'neg' : 'res'}">${fxMoney(res)}</strong><small>Receitas menos despesas</small></div></div>`;
+  }
+
+  /** Extrato do celular: lista agrupada por dia; tocar abre os detalhes. */
+  function txListM(items, groupByDay) {
+    if (!items.length) return '<div class="fx-mempty">Nenhum lançamento encontrado.</div>';
+    let lastDay = '';
+    return items.map(x => {
+      const inc = x.kind === 'income';
+      const head = groupByDay && x.date !== lastDay ? `<div class="fx-mday">${longDate(x.date)}</div>` : '';
+      lastDay = x.date;
+      const acc = x.account && accName(x.account) !== '—' ? accName(x.account) : '';
+      const l2 = [x.category || 'Outros', acc].filter(Boolean).map(esc).join(' · ');
+      const l3 = [x.receiptId ? `${icon('paperclip', 'i-xs')}Comprovante` : '', inc ? 'Recebido' : 'Pago'].filter(Boolean).join(' · ');
+      return `${head}<button type="button" class="fx-mitem ${inc ? 'is-income' : 'is-expense'}" data-view-tx="${x.id}">
+        <span class="fx-mitem-bar" style="background:${catColor(x.category || 'Outros')}"></span>
+        <span class="fx-mitem-main"><span class="fx-mitem-desc">${esc(x.description)}</span><span class="fx-mitem-sub">${l2}</span><span class="fx-mitem-sub is-ok">${l3}</span></span>
+        <span class="fx-mitem-val num ${inc ? 'pos' : 'neg'}">${fxMoney(value(x))}</span>
+      </button>`;
+    }).join('');
+  }
+  const longDate = d => { const [y, m, day] = d.split('-'); return `${+day} de ${MONTHS_FULL[+m - 1].toLowerCase()} de ${y}`; };
+
+  function txOrigin(x) {
+    if (!x.taskId) return 'Avulso';
+    const t = taskById(x.taskId);
+    return x.kind === 'income' || (t && taskKind(t) === 'cobranca') ? 'Cobrança' : 'Pagamento';
+  }
+  function txActions(x, withDelete) {
+    const canEditTx = !x.taskId && canDeleteOwned(x);
+    const gap = '<span class="fx-act is-gap" aria-hidden="true"></span>';
+    return `<div class="fx-acts">
+      <button type="button" class="fx-act is-view" data-view-tx="${x.id}" title="Ver detalhes" aria-label="Ver detalhes">${icon('eye', 'i-sm')}</button>
+      ${canEditTx ? `<button type="button" class="fx-act is-edit" data-edit-tx="${x.id}" title="Editar lançamento" aria-label="Editar lançamento">${icon('pencil-line', 'i-sm')}</button>` : gap}
+      ${withDelete && canDelete(x) ? `<button type="button" class="fx-act is-del" data-del-tx="${x.id}" title="Excluir lançamento" aria-label="Excluir lançamento">${icon('trash-2', 'i-sm')}</button>` : gap}
+    </div>`;
+  }
+
   function txRow(x, withDelete) {
     const inc = x.kind === 'income';
-    const t = x.taskId ? taskById(x.taskId) : null;
-    const cob = t && taskKind(t) === 'cobranca';
-    const origin = x.taskId ? (inc || cob ? 'Cobrança' : 'Pagamento') : 'Avulso';
-    const sit = inc ? 'Recebido' : 'Pago';
-    const acc = x.account && accName(x.account) !== '—' ? esc(accName(x.account)) : '—';
+    const acc = x.account && accName(x.account) !== '—' ? esc(accName(x.account)) : '<span class="fx-none">—</span>';
     const metas = [];
-    if (x.payee) metas.push(`${inc ? 'De' : 'Para'}: ${esc(x.payee)}`);
-    if (x.by) metas.push(`Por: ${esc(x.by)}`);
-    const canEditTx = !x.taskId && canDeleteOwned(x);
-    const actions = `<div class="mov-action-set">
-      <button type="button" class="icon-btn mov-view-btn" data-view-tx="${x.id}" title="Ver detalhes" aria-label="Ver detalhes">${icon('eye', 'i-sm')}</button>
-      ${canEditTx ? `<button type="button" class="icon-btn mov-edit-btn" data-edit-tx="${x.id}" title="Editar lançamento" aria-label="Editar lançamento">${icon('pencil-line', 'i-sm')}</button>` : ''}
-      ${withDelete && canDelete(x) ? `<button type="button" class="icon-btn mov-del-btn" data-del-tx="${x.id}" title="Excluir lançamento" aria-label="Excluir lançamento">${icon('trash-2', 'i-sm')}</button>` : ''}
-    </div>`;
-    return `<tr class="mov-row ${inc ? 'is-income' : 'is-expense'}">
-      <td class="num mov-date">${sheetDate(x.date)}${x.time ? `<small>${esc(x.time)}</small>` : ''}</td>
-      <td class="sheet-desc">
-        <span class="sheet-desc-in">${esc(x.description)}</span>
-        ${metas.map(m => `<small class="tx-meta">${m}</small>`).join('')}
-      </td>
-      <td class="col-cat">${esc(x.category || 'Outros')}</td>
+    if (x.payee) metas.push(`${inc ? 'De' : 'Para'}: ${x.payee}`);
+    if (x.by) metas.push(`Por: ${x.by}`);
+    if (x.time) metas.push(`Hora: ${x.time}`);
+    const tip = [x.description, ...metas].join(' · ');
+    return `<tr class="${inc ? 'is-income' : 'is-expense'}">
+      <td class="col-date num">${fullDate(x.date)}</td>
+      <td class="col-desc"><span class="fx-desc" title="${esc(tip)}">${esc(x.description)}</span></td>
+      <td class="col-cat">${catCell(x.category || 'Outros')}</td>
       <td class="col-acc">${acc}</td>
-      <td class="col-orig">${origin}</td>
-      <td class="mov-status">${sit}</td>
-      <td class="t-right num mov-value ${inc ? 'delta-pos' : 'delta-neg'}">${signed(value(x))}</td>
-      <td class="col-proof mov-proof-cell">${txProofCell(x)}</td>
-      <td class="col-act mov-actions">${actions}</td>
+      <td class="col-orig">${txOrigin(x)}</td>
+      <td class="col-sit"><span class="fx-pill ${inc ? 'is-in' : 'is-ok'}">${inc ? 'Recebido' : 'Pago'}</span></td>
+      <td class="t-right col-val num ${inc ? 'pos' : 'neg'}">${fxMoney(value(x))}</td>
+      <td class="col-proof">${fxProof(x)}</td>
+      <td class="col-act">${txActions(x, withDelete)}</td>
     </tr>`;
   }
 
@@ -468,105 +567,131 @@
   /** dd/mm/aaaa; o ano some no celular (classe .yr). */
   const sheetDate = d => { const [y, m, day] = d.split('-'); return `${day}/${m}<span class="yr">/${y}</span>`; };
 
-  /** Quadro "Resumo em números" da visão geral (substitui o gráfico). */
+  /** Topo da visão geral: este mês, próximo mês, saldo/patrimônio, vencimentos e atalhos. */
   function renderNumbers(k, list, sched, next, overdue = []) {
     const box = $('#ovMonths');
     if (!box) return;
-    const tot = l => l.reduce((s, x) => s + (x.amount || 0), 0);
-    const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
-    const semValor = l => { const n = l.filter(x => !x.amount).length; return n ? ` · ${n} sem valor definido` : ''; };
-    const mes = m => MONTHS_FULL[+m.slice(5) - 1];
+    const tot = (l, kind) => l.filter(x => x.kind === kind).reduce((s, x) => s + (x.amount || 0), 0);
+    const mesAno = m => `${MONTHS_FULL[+m.slice(5) - 1]}/${m.slice(0, 4)}`;
+    const cell = (label, v, cls, sub = '') => `<div class="fx-mcell"><span class="fx-mlabel">${label}</span><strong class="num ${cls}">${v}</strong>${sub ? `<small>${sub}</small>` : ''}</div>`;
 
-    const card = (m, tipo, extra) => {
-      const doMes = sched.filter(x => ym(x.date) === m);
-      const dividas = [...(tipo === 'atual' ? overdue.filter(x => x.kind === 'expense') : []), ...doMes.filter(x => x.kind === 'expense')];
-      const receber = [...(tipo === 'atual' ? overdue.filter(x => x.kind === 'income') : []), ...doMes.filter(x => x.kind === 'income')];
-      const atrasadas = dividas.filter(x => x.status === 'atrasada').length;
-      const saldo = tot(receber) - tot(dividas);
-      return `<div class="ov-month ${tipo === 'atual' ? 'is-current' : 'is-next'}">
-        <div class="ov-month-head">
-          <span class="ov-mh-title">${icon('ph-calendar-blank')}<span>${tipo === 'atual' ? 'Este mês' : 'Próximo mês'} <em>—</em> ${mes(m)}</span></span>
-          <button class="link" data-go="pagamentos">Ver contas${icon('ph-arrow-right', 'i-sm')}</button>
+    // Este mês: o que já entrou e saiu (com baixa)
+    const inc = tot(list, 'income'), exp = tot(list, 'expense'), net = inc - exp;
+    const doMes = [...overdue, ...sched.filter(x => ym(x.date) === k)];
+    const aPagar = tot(doMes, 'expense'), aReceber = tot(doMes, 'income');
+    // Próximo mês: agendado (sem baixa) + o que já tiver baixa nele
+    const nextList = inMonth(next);
+    const nextSched = sched.filter(x => ym(x.date) === next);
+    const pInc = tot(nextList, 'income') + tot(nextSched, 'income');
+    const pExp = tot(nextList, 'expense') + tot(nextSched, 'expense');
+    const pNet = pInc - pExp;
+    const semValor = nextSched.filter(x => !x.amount).length;
+
+    const kM = $('#ovKpisM');
+    if (kM) kM.innerHTML = fxKpis(list);
+    box.innerHTML = `
+      <div class="block fx-month">
+        <div class="fx-month-title">${icon('ph-calendar-blank')}<span>Este mês <em>(${mesAno(k)})</em></span></div>
+        <div class="fx-mgrid">
+          ${cell('Receitas', money(inc), 'pos', aReceber ? `+ ${money(aReceber)} a receber` : '')}
+          ${cell('Despesas', money(exp), 'neg', aPagar ? `+ ${money(aPagar)} a pagar` : '')}
+          ${cell('Resultado do mês', fxMoney(net), fxCls(net))}
         </div>
-        <div class="ov-line is-debt ${tot(dividas) ? '' : 'is-zero'}">
-          <span class="ov-line-ico">${icon('ph-receipt')}</span>
-          <div class="ov-line-main"><div class="ov-line-label">${tipo === 'atual' ? 'Dívidas deste mês' : `Dívidas para ${mes(m).toLowerCase()}`}</div>
-            <div class="ov-line-sub">${dividas.length ? plural(dividas.length, 'conta a pagar', 'contas a pagar') : 'nenhuma conta'}${semValor(dividas)}${atrasadas ? ` · <b>${plural(atrasadas, 'atrasada', 'atrasadas')}</b>` : ''}</div></div>
-          <div class="ov-line-val num">${money(tot(dividas))}</div>
-        </div>
-        <div class="ov-line is-get ${tot(receber) ? '' : 'is-zero'}">
-          <span class="ov-line-ico">${icon('ph-hand-coins')}</span>
-          <div class="ov-line-main"><div class="ov-line-label">${tipo === 'atual' ? 'A receber este mês' : `A receber em ${mes(m).toLowerCase()}`}</div>
-            <div class="ov-line-sub">${receber.length ? plural(receber.length, 'cobrança', 'cobranças') : 'nenhuma cobrança'}</div></div>
-          <div class="ov-line-val num">${money(tot(receber))}</div>
-        </div>
-        ${extra}
-        <div class="ov-line is-total ${saldo < 0 ? 'neg' : 'pos'}">
-          <div class="ov-line-main"><div class="ov-line-label">${saldo < 0 ? 'Falta (receber − dívidas)' : 'Sobra (receber − dívidas)'}</div></div>
-          <div class="ov-line-val num">${Math.abs(saldo) < 0.005 ? money(0) : signed(saldo)}</div>
+      </div>
+      <div class="block fx-month">
+        <div class="fx-month-title">${icon('ph-calendar-blank')}<span>Próximo mês <em>(${mesAno(next)})</em></span></div>
+        <div class="fx-mgrid">
+          ${cell('Previsto (receitas)', money(pInc), 'pos')}
+          ${cell('Previsto (despesas)', money(pExp), 'neg', semValor ? `${semValor} sem valor definido` : '')}
+          ${cell('Resultado previsto', fxMoney(pNet), fxCls(pNet))}
         </div>
       </div>`;
-    };
-
-    const pago = list.filter(x => x.kind === 'expense'), recebido = list.filter(x => x.kind === 'income');
-    const jaFeito = `<div class="ov-line is-done">
-          <span class="ov-line-ico">${icon('ph-check-circle')}</span>
-          <div class="ov-line-main"><div class="ov-line-label">Já pago / recebido</div>
-            <div class="ov-line-sub">${plural(pago.length + recebido.length, 'lançamento com baixa', 'lançamentos com baixa')}</div></div>
-          <div class="ov-line-val num"><span class="delta-neg">${money(tot(pago))}</span> / <span class="delta-pos">${money(tot(recebido))}</span></div>
-        </div>`;
-    const saldoContas = `<div class="ov-line is-done">
-          <span class="ov-line-ico">${icon('ph-bank')}</span>
-          <div class="ov-line-main"><div class="ov-line-label">Saldo em contas hoje</div>
-            <div class="ov-line-sub">${plural(state.accounts.length, 'conta', 'contas')}</div></div>
-          <div class="ov-line-val num">${money(totalBalance(k))}</div>
-        </div>`;
-    box.innerHTML = card(k, 'atual', jaFeito) + card(next, 'proximo', saldoContas);
 
     // Saldo em contas e patrimônio investido
     const stats = $('#ovStats');
     if (stats) {
       let varInv = 0, temVar = false;
       state.investments.forEach(inv => { const l = snapsOf(inv.id); if (l.length > 1) { temVar = true; varInv += l.at(-1).balance - l.at(-2).balance; } });
-      const chipInv = temVar && Math.abs(varInv) > 0.004 ? `<span class="ov-stat-chip ${varInv < 0 ? 'is-neg' : ''}">${varInv < 0 ? '−' : '+'} ${money(Math.abs(varInv))}</span>` : '';
+      const chipInv = temVar && Math.abs(varInv) > 0.004 ? ` <span class="fx-stat-chip ${varInv < 0 ? 'is-neg' : ''}">${varInv < 0 ? '−' : '+'} ${money(Math.abs(varInv))}</span>` : '';
       stats.innerHTML = `
-        <button type="button" class="ov-stat is-green" data-go="accounts">
-          <span class="ov-stat-ico">${icon('ph-chart-line-up')}</span>
-          <span class="ov-stat-txt"><span class="ov-stat-label">Saldo total em contas</span><strong class="num">${money(totalBalance(k))}</strong></span>
-          <span class="ov-stat-go">${icon('ph-caret-right')}</span>
+        <button type="button" class="block fx-stat is-blue" data-go="accounts">
+          <span class="fx-stat-ico">${icon('ph-wallet')}</span>
+          <span class="fx-stat-txt"><span class="fx-stat-label">Saldo <span class="fx-dsk">total </span>em contas</span><strong class="num ${totalBalance(k) < 0 ? 'neg' : ''}">${fxMoney(totalBalance(k))}</strong><small>Saldo consolidado (todas as contas)</small></span>
+          <span class="fx-stat-go">${icon('chevron-right')}</span>
         </button>
-        <button type="button" class="ov-stat is-purple" data-go="investments">
-          <span class="ov-stat-ico">${icon('ph-stack')}</span>
-          <span class="ov-stat-txt"><span class="ov-stat-label">Patrimônio investido</span><strong class="num">${money(invTotal())}</strong>${chipInv}</span>
-          <span class="ov-stat-go">${icon('ph-caret-right')}</span>
+        <button type="button" class="block fx-stat is-green" data-go="investments">
+          <span class="fx-stat-ico">${icon('ph-chart-bar')}</span>
+          <span class="fx-stat-txt"><span class="fx-stat-label">Patrimônio investido</span><strong class="num">${money(invTotal())}${chipInv}</strong><small>Aplicações, renda fixa e outros investimentos</small></span>
+          <span class="fx-stat-go">${icon('chevron-right')}</span>
         </button>`;
     }
 
+    // Próximos vencimentos (barra colorida pelo prazo)
     const today = todayISO();
     const prox = sched.slice().sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
     $('#numNext').innerHTML = prox.length ? prox.map(x => {
       const d = daysBetween(today, x.date);
-      const quando = d < 0 ? `<span class="tag sched-tag is-late">${-d} dia${d === -1 ? '' : 's'} atrasado</span>`
-        : d === 0 ? '<span class="tag sched-tag is-late">Vence hoje</span>'
-        : `<span class="tag sched-tag ${d <= 7 ? 'is-soon' : ''}">em ${d} dia${d === 1 ? '' : 's'}</span>`;
-      return `<tr class="is-scheduled">
-        <td class="num">${sheetDate(x.date)}</td>
-        <td class="sheet-desc"><span class="sheet-desc-in">${esc(x.description)}</span></td>
+      const urg = d < 0 ? 'is-late' : d <= 3 ? 'is-soon' : d <= 7 ? 'is-week' : 'is-later';
+      const quando = d < 0 ? `${-d} dia${d === -1 ? '' : 's'} atrasado` : d === 0 ? 'Vence hoje' : `Vence em ${d} dia${d === 1 ? '' : 's'}`;
+      return `<tr class="${urg}" title="${quando}">
+        <td class="col-date num">${fullDate(x.date)}</td>
+        <td><span class="fx-desc">${esc(x.description)}</span></td>
         <td class="col-cat">${esc(x.category)}</td>
-        <td>${quando}</td>
-        <td class="t-right num ${x.kind === 'income' ? 'delta-pos' : 'delta-neg'}">${x.amount ? signed(value(x)) : '<span class="t-faint">a definir</span>'}</td>
+        <td class="t-right col-val num ${x.kind === 'income' ? 'pos' : ''}">${x.amount ? money(x.amount) : '<span class="fx-none">a definir</span>'}</td>
       </tr>`;
-    }).join('') : '<tr><td colspan="5" class="empty">Nenhum vencimento agendado.</td></tr>';
+    }).join('') : '<tr><td colspan="4" class="fx-empty">Nenhum vencimento agendado.</td></tr>';
+
+    // Atalhos: compromissos, contas e investimentos
+    const side = $('#ovSide');
+    if (side) {
+      // Mesmo critério do selo do menu: atrasados + este mês + próximo mês ainda sem baixa
+      const pend = ['pagamento', 'cobranca', 'documentacao'].flatMap(kk => openOccurrences(kk).filter(o => o.status !== 'dispensada'));
+      const late = pend.filter(o => o.status === 'atrasada').length;
+      const nInv = state.investments.length;
+      const nAcc = state.accounts.length;
+      side.innerHTML = `
+        <button type="button" class="block fx-sidecard ${late ? 'is-late' : ''}" data-go="pagamentos">
+          <span class="fx-side-ico">${icon('ph-clipboard-text')}</span>
+          <span class="fx-side-txt"><span class="fx-side-title">Compromissos pendentes</span><strong class="fx-side-big">${pend.length}</strong>
+          <small>${late ? `${late} atrasado${late === 1 ? '' : 's'} · ` : ''}Pagamentos, cobranças e documentações</small></span>
+          <span class="fx-side-go">${icon('chevron-right')}</span>
+        </button>
+        <button type="button" class="block fx-sidecard" data-go="accounts">
+          <span class="fx-side-ico">${icon('ph-bank')}</span>
+          <span class="fx-side-txt"><span class="fx-side-title">Contas</span><span class="fx-side-strong">${nAcc} conta${nAcc === 1 ? '' : 's'} cadastrada${nAcc === 1 ? '' : 's'}</span>
+          <small>Saldo total: <b class="num ${fxCls(totalBalance(k))}">${fxMoney(totalBalance(k))}</b></small></span>
+          <span class="fx-side-go">${icon('chevron-right')}</span>
+        </button>
+        <button type="button" class="block fx-sidecard" data-go="investments">
+          <span class="fx-side-ico">${icon('ph-chart-bar')}</span>
+          <span class="fx-side-txt"><span class="fx-side-title">Investimentos</span><span class="fx-side-strong">${nInv} aplicaç${nInv === 1 ? 'ão ativa' : 'ões ativas'}</span>
+          <small>Total investido: <b class="num pos">${money(invTotal())}</b></small></span>
+          <span class="fx-side-go">${icon('chevron-right')}</span>
+        </button>`;
+    }
+
+    // Resumo do período
+    const resumo = $('#ovResumo');
+    if (resumo) {
+      const pm = prevMonth(k);
+      const mesMin = m => MONTHS_FULL[+m.slice(5) - 1].toLowerCase();
+      resumo.innerHTML = `
+        <tr><td>Saldo inicial (${mesMin(pm)})</td><td class="t-right num">${money(totalBalance(pm))}</td></tr>
+        <tr><td>Entradas (${mesMin(k)})</td><td class="t-right num pos">${money(inc)}</td></tr>
+        <tr><td>Saídas (${mesMin(k)})</td><td class="t-right num neg">${exp ? `− ${money(exp)}` : money(0)}</td></tr>
+        <tr class="fx-resumo-total"><td>Saldo final (${mesMin(k)})</td><td class="t-right num ${totalBalance(k) < 0 ? 'neg' : 'pos'}">${fxMoney(totalBalance(k))}</td></tr>`;
+    }
   }
 
-  /* Últimos lançamentos: abas Todos / Movimentações / Pagamentos / Cobranças / Documentação */
-  let ovRecent = [], ovTab = 'all';
+  /* Últimos lançamentos: abas, filtros e paginação */
+  let ovRecent = [], ovTab = 'all', ovPage = 1;
+  const OV_PAGE = 6;
   const OV_TABS = {
-    all: { go: 'transactions', empty: 'Nenhum lançamento neste mês.' },
-    mov: { go: 'transactions', empty: 'Nenhuma movimentação avulsa neste mês.' },
-    pag: { go: 'pagamentos', empty: 'Nenhum pagamento neste mês nem agendado.' },
-    cob: { go: 'cobrancas', empty: 'Nenhuma cobrança neste mês nem agendada.' },
-    doc: { go: 'documentacao', empty: 'Nenhuma documentação pendente ou concluída neste mês.' },
+    all: { empty: 'Nenhum lançamento neste mês.' },
+    mov: { empty: 'Nenhuma movimentação avulsa neste mês.' },
+    pag: { empty: 'Nenhum pagamento neste mês nem agendado.' },
+    cob: { empty: 'Nenhuma cobrança neste mês nem agendada.' },
+    doc: { empty: 'Nenhuma documentação pendente ou concluída neste mês.' },
   };
   function recentType(x) {
     if (x.doc) return 'doc';
@@ -576,51 +701,97 @@
     }
     return 'mov';
   }
+  const recentSit = x => (x.doc ? (x.done ? 'done' : x.status === 'atrasada' ? 'late' : 'open')
+    : x.scheduled ? (x.status === 'atrasada' ? 'late' : 'open') : 'done');
+  function fillRecentFilters() {
+    const fill = (sel, values) => {
+      const el = $(sel);
+      if (!el) return;
+      const cur = el.value;
+      el.innerHTML = '<option value="all">Todas</option>' + values.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+      el.value = values.some(([v]) => v === cur) ? cur : 'all';
+    };
+    fill('#oCat', [...new Set(ovRecent.map(x => x.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')).map(c => [c, c]));
+    fill('#oAcc', [...new Set(ovRecent.map(x => x.account).filter(Boolean))].map(a => [a, accName(a)]).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')));
+  }
   function renderRecent() {
-    const list = ovTab === 'all' ? ovRecent : ovRecent.filter(x => recentType(x) === ovTab);
-    $$('#recentTabs [data-ovtab]').forEach(b => b.classList.toggle('on', b.dataset.ovtab === ovTab));
-    $('#recentMore').dataset.go = OV_TABS[ovTab].go;
-    $('#recentRows').innerHTML = list.slice(0, 5).map(overviewTxRow).join('')
-      || `<tr><td colspan="7" class="empty">${OV_TABS[ovTab].empty}</td></tr>`;
+    const q = ($('#oq')?.value || '').trim().toLowerCase();
+    const fk = $('#oKind')?.value || 'all', fc = $('#oCat')?.value || 'all', fa = $('#oAcc')?.value || 'all';
+    const fs = $('#oSit')?.value || 'all', fp = $('#oProof')?.value || 'all';
+    const passFilters = x =>
+      (fk === 'all' || x.kind === fk) && (fc === 'all' || x.category === fc) && (fa === 'all' || x.account === fa) &&
+      (fs === 'all' || recentSit(x) === fs) && (fp === 'all' || (fp === 'with' ? !!x.receiptId : !x.receiptId)) &&
+      (!q || `${x.description} ${x.category} ${accName(x.account)} ${x.payee || ''}`.toLowerCase().includes(q));
+    const base = ovRecent.filter(passFilters);
+    const counts = { all: base.length, mov: 0, pag: 0, cob: 0, doc: 0 };
+    base.forEach(x => { counts[recentType(x)]++; });
+    $$('#recentTabs [data-ovtab]').forEach(b => {
+      b.classList.toggle('on', b.dataset.ovtab === ovTab);
+      b.dataset.label ||= b.textContent.trim();
+      b.textContent = `${b.dataset.label} (${counts[b.dataset.ovtab]})`;
+    });
+    const list = ovTab === 'all' ? base : base.filter(x => recentType(x) === ovTab);
+    const pages = Math.max(1, Math.ceil(list.length / OV_PAGE));
+    ovPage = Math.min(Math.max(1, ovPage), pages);
+    const start = (ovPage - 1) * OV_PAGE;
+    $('#recentRows').innerHTML = list.slice(start, start + OV_PAGE).map(overviewTxRow).join('')
+      || `<tr><td colspan="9" class="fx-empty">${OV_TABS[ovTab].empty}</td></tr>`;
+    hydrateReceiptPreviews($('#view-overview') || document).catch(() => {});
+    const has = Boolean(q || fk !== 'all' || fc !== 'all' || fa !== 'all' || fs !== 'all' || fp !== 'all');
+    const clr = $('#oClear');
+    if (clr) clr.hidden = !has && $('#oMore')?.getAttribute('aria-expanded') !== 'true';
+    const foot = $('#recentFoot');
+    if (foot) {
+      foot.innerHTML = `<span class="fx-count">Mostrando <strong>${list.length ? start + 1 : 0}–${Math.min(start + OV_PAGE, list.length)}</strong> de <strong>${list.length}</strong> lançamento${list.length === 1 ? '' : 's'}</span>
+        ${fxPager(ovPage, pages, 'data-ov-page')}`;
+    }
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-ovtab]');
-    if (b) { ovTab = b.dataset.ovtab; renderRecent(); }
+    if (b) { ovTab = b.dataset.ovtab; ovPage = 1; renderRecent(); return; }
+    const pg = e.target.closest('[data-ov-page]');
+    if (pg && !pg.disabled) { const p = Number(pg.dataset.ovPage); if (Number.isFinite(p) && p >= 1) { ovPage = p; renderRecent(); } }
   });
 
-  /** Linha da planilha "Últimos lançamentos" (lançamentos reais e agendamentos sem baixa). */
+  /** Linha da planilha "Últimos lançamentos" (lançamentos reais, agendamentos sem baixa e documentação). */
   function overviewTxRow(x) {
+    const gap = '<span class="fx-act is-gap" aria-hidden="true"></span>';
     if (x.doc) {
-      const sit = x.done ? '<span class="tag sheet-done">Concluída</span>'
-        : `<span class="tag sched-tag ${x.status === 'atrasada' ? 'is-late' : ''}">${x.status === 'atrasada' ? 'Atrasada' : x.status === 'hoje' ? 'Vence hoje' : 'Pendente'}</span>`;
+      const sit = x.done ? '<span class="fx-pill is-ok">Concluída</span>'
+        : `<span class="fx-pill ${x.status === 'atrasada' ? 'is-late' : 'is-wait'}">${x.status === 'atrasada' ? 'Atrasada' : x.status === 'hoje' ? 'Vence hoje' : 'Pendente'}</span>`;
       return `<tr class="${x.done ? '' : 'is-scheduled'} is-doc">
-      <td class="num">${sheetDate(x.date)}${x.time ? `<small>${x.time}</small>` : ''}</td>
-      <td class="sheet-desc"><span class="sheet-desc-in">${esc(x.description)}</span></td>
-      <td class="col-cat">Documentação</td>
-      <td class="col-acc"><span class="t-faint">—</span></td>
-      <td class="col-orig">Documentação</td>
-      <td>${sit}</td>
-      <td class="t-right"><span class="t-faint">—</span></td>
-    </tr>`;
+        <td class="col-date num">${sheetDate(x.date)}</td>
+        <td><span class="fx-desc fx-up">${esc(x.description)}</span></td>
+        <td class="col-cat">Documentação</td>
+        <td class="col-acc"><span class="fx-none">—</span></td>
+        <td class="col-type"><span class="fx-type is-doc">Documento</span></td>
+        <td class="col-sit">${sit}</td>
+        <td class="t-right col-val"><span class="fx-none">—</span></td>
+        <td class="col-proof"><span class="fx-none">—</span></td>
+        <td class="col-act"><div class="fx-acts"><button type="button" class="fx-act is-view" data-go="documentacao" title="Abrir documentação" aria-label="Abrir documentação">${icon('eye', 'i-sm')}</button>${gap}${gap}</div></td>
+      </tr>`;
     }
     const inc = x.kind === 'income';
-    const t = x.taskId ? taskById(x.taskId) : null;
-    const cob = t && taskKind(t) === 'cobranca';
-    const origin = x.scheduled || x.taskId ? (inc || cob ? 'Cobrança' : 'Pagamento') : 'Movimentação';
     const sit = x.scheduled
-      ? `<span class="tag sched-tag ${x.status === 'atrasada' ? 'is-late' : ''}">${x.status === 'atrasada' ? 'Atrasado' : x.status === 'hoje' ? 'Vence hoje' : 'Agendado'}</span>`
-      : `<span class="tag sheet-done">${inc ? 'Recebido' : 'Pago'}</span>`;
-    const acc = x.account && accName(x.account) !== '—' ? esc(accName(x.account)) : '<span class="t-faint">—</span>';
-    const val = x.scheduled && !x.amount ? '<span class="t-faint">a definir</span>'
-      : `${signed(value(x))}${x.scheduled && x.variable ? '<small>estimado</small>' : ''}`;
-    return `<tr class="${x.scheduled ? 'is-scheduled' : ''}">
-      <td class="num">${sheetDate(x.date)}${x.time ? `<small>${x.time}</small>` : ''}</td>
-      <td class="sheet-desc"><span class="sheet-desc-in">${esc(x.description)}${x.receiptId ? `<button class="clip" data-receipt="${x.receiptId}" data-rtx="${x.id}" title="Ver comprovante" aria-label="Ver comprovante">${icon('paperclip')}</button>` : ''}</span></td>
-      <td class="col-cat">${esc(x.category)}</td>
+      ? `<span class="fx-pill ${x.status === 'atrasada' ? 'is-late' : 'is-wait'}">${x.status === 'atrasada' ? 'Atrasado' : x.status === 'hoje' ? 'Vence hoje' : 'Agendado'}</span>`
+      : `<span class="fx-pill ${inc ? 'is-in' : 'is-ok'}">${inc ? 'Recebido' : 'Pago'}</span>`;
+    const acc = x.account && accName(x.account) !== '—' ? esc(accName(x.account)) : '<span class="fx-none">—</span>';
+    const val = x.scheduled && !x.amount ? '<span class="fx-none">a definir</span>'
+      : `${fxMoney(value(x))}${x.scheduled && x.variable ? '<small>estimado</small>' : ''}`;
+    const tab = recentType(x);
+    const acts = x.scheduled
+      ? `<div class="fx-acts"><button type="button" class="fx-act is-view" data-go="${tab === 'cob' ? 'cobrancas' : 'pagamentos'}" title="Abrir ${tab === 'cob' ? 'cobranças' : 'pagamentos'}" aria-label="Abrir ${tab === 'cob' ? 'cobranças' : 'pagamentos'}">${icon('eye', 'i-sm')}</button>${gap}${gap}</div>`
+      : txActions(x, true);
+    return `<tr class="${x.scheduled ? 'is-scheduled' : ''} ${inc ? 'is-income' : 'is-expense'}">
+      <td class="col-date num">${sheetDate(x.date)}</td>
+      <td><span class="fx-desc fx-up" title="${esc(x.description)}">${esc(x.description)}</span></td>
+      <td class="col-cat">${esc(x.category || 'Outros')}</td>
       <td class="col-acc">${acc}</td>
-      <td class="col-orig">${origin}</td>
-      <td>${sit}</td>
-      <td class="t-right num ${inc ? 'delta-pos' : 'delta-neg'}">${val}</td>
+      <td class="col-type"><span class="fx-type ${inc ? 'is-in' : 'is-out'}">${inc ? 'Receita' : 'Despesa'}</span></td>
+      <td class="col-sit">${sit}</td>
+      <td class="t-right col-val num ${inc ? 'pos' : 'neg'}">${val}</td>
+      <td class="col-proof">${fxProof(x)}</td>
+      <td class="col-act">${acts}</td>
     </tr>`;
   }
 
@@ -1156,7 +1327,12 @@
       .slice(0, 4);
     if (!list.length) { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
-    el.innerHTML = list.map(o => {
+    const first = list[0];
+    const late = list.filter(o => o.status === 'atrasada').length;
+    const strip = `<div class="fx-due-strip ${late || first.status === 'hoje' ? 'is-late' : ''}">${icon('info', 'i-sm')}
+      <span><b>${late ? `${late} atrasado${late === 1 ? '' : 's'}` : `${list.length} prazo${list.length === 1 ? '' : 's'} próximo${list.length === 1 ? '' : 's'}`}</b> · ${esc(first.task.title)} — ${esc(occNote(first))}</span>
+      ${launchBtn(first)}</div>`;
+    el.innerHTML = strip + list.map(o => {
       const kind = taskKind(o.task);
       const urgent = o.status === 'atrasada' || o.status === 'hoje';
       const soon = o.status === 'aberta' && daysBetween(todayISO(), o.to) <= 3;
@@ -1386,7 +1562,25 @@
         <td class="sheet-cell"><div class="sheet-actions">${occActions(o)}${adminTaskActions(t)}</div></td>
       </tr>`;
     }).join('');
-    return `<div class="table-wrap sheet-wrap occ-wrap"><table class="sheet occ-sheet">
+    let lastMonth = '';
+    const cards = pageSlice(filtered).map(o => {
+      const t = o.task;
+      const head = showMonth && o.period !== lastMonth ? `<div class="fx-mday">${esc(monthLabel(o.period).replace(' ', ' de '))}</div>` : '';
+      lastMonth = o.period;
+      const [, m, day] = o.to.split('-');
+      const sub = [taskTarget(t), recLabel(t), !isDoc && t.account ? accName(t.account) : ''].filter(Boolean).map(esc).join(' · ');
+      return `${head}<div class="fx-occ st-${o.status}">
+        <div class="fx-occ-date"><strong>${day}</strong><span>${MONTHS_FULL[+m - 1].slice(0, 3).toUpperCase()}</span></div>
+        <div class="fx-occ-main">
+          <div class="fx-occ-title">${esc(t.title)}</div>
+          <div class="fx-occ-sub">${sub}</div>
+          <div class="fx-occ-note">${statusTag(o.status)}<span>${esc(occNote(o))}</span></div>
+        </div>
+        ${isDoc ? '' : `<div class="fx-occ-val">${valueCell(o, true)}</div>`}
+        <div class="fx-occ-acts">${occActions(o)}${adminTaskActions(t)}</div>
+      </div>`;
+    }).join('');
+    return `<div class="fx-occ-list">${cards}</div><div class="table-wrap sheet-wrap occ-wrap"><table class="sheet occ-sheet">
       <thead><tr>
         ${sortTh('title', isDoc ? 'Pendência' : 'Conta')}${sortTh('target', PERSON_COL[kind])}
         ${isDoc ? '' : sortTh('value', 'Valor (R$)', 't-right')}${isDoc ? '' : sortTh('period', 'Mês', 'col-month')}
@@ -1485,6 +1679,7 @@
   function renderTaskKpis() {
     const kind = taskView;
     if (kind === 'documentacao') {
+      $('#taskKpis').classList.remove('is-money');
       const docs = state.tasks.filter(t => !t.archived || state.taskDone.some(d => d.taskId === t.id)).filter(t => taskKind(t) === kind).map(docOccurrence).filter(Boolean);
       const late = docs.filter(o => o.status === 'atrasada').length;
       const pend = docs.filter(o => !o.done && o.status !== 'atrasada').length;
@@ -1495,6 +1690,7 @@
         + kpi('Cadastradas', docs.length, 'no total');
       return;
     }
+    $('#taskKpis').classList.add('is-money');
     const isCharge = kind === 'cobranca';
     const all = monthOccurrences(kind);
     const inMonthL = all.filter(o => o.period === period && o.status !== 'dispensada');
@@ -1590,13 +1786,15 @@
       html = occurrencesSheet(list, `Nada ${kind === 'cobranca' ? 'a receber' : 'a pagar'} em ${monthLabel(period).toLowerCase()}.`);
     }
     $('#taskBody').innerHTML = html;
+    requestAnimationFrame(() => fxFitText($('#view-tasks') || document));
   }
 
   function renderPending() {
     const list = pendingNow();
     const late = list.filter(o => o.status === 'atrasada').length;
-    $('#pendingMeta').textContent = list.length ? `${late} atrasado${late === 1 ? '' : 's'} · ${list.length - late} em aberto` : 'Tudo em dia';
-    $('#pendingList').innerHTML = list.length
+    const pMeta = $('#pendingMeta'), pList = $('#pendingList');
+    if (pMeta) pMeta.textContent = list.length ? `${late} atrasado${late === 1 ? '' : 's'} · ${list.length - late} em aberto` : 'Tudo em dia';
+    if (pList) pList.innerHTML = list.length
       ? groupedRows(list.slice(0, 5)) + (list.length > 5 ? `<div class="task-empty" style="padding:12px"><button class="link" data-go="${VIEW_OF_KIND[taskKind(list[5].task)]}">Ver mais ${list.length - 5}</button></div>` : '')
       : `<div class="task-empty">${icon('check')}Nenhuma pendência. Tudo em dia.</div>`;
 
@@ -2297,7 +2495,11 @@
               <span class="mov-proof-caption">Abrir comprovante</span>
             </button>
           </div>`
-        : '<p class="mov-detail-empty">Nenhum comprovante anexado.</p>'}`;
+        : '<p class="mov-detail-empty">Nenhum comprovante anexado.</p>'}
+      ${(!tx.taskId && canDeleteOwned(tx)) || canDelete(tx) ? `<div class="fx-detail-acts">
+        ${!tx.taskId && canDeleteOwned(tx) ? `<button type="button" class="btn" data-close-first data-edit-tx="${tx.id}">${icon('pencil-line', 'i-sm')}Editar</button>` : ''}
+        ${canDelete(tx) ? `<button type="button" class="btn fx-btn-danger" data-close-first data-del-tx="${tx.id}">${icon('trash-2', 'i-sm')}Excluir</button>` : ''}
+      </div>` : ''}`;
     lastFocus = document.activeElement;
     $('#modal-txview').classList.add('open');
     hydrateReceiptPreviews($('#modal-txview') || document).catch(() => {});
@@ -2453,6 +2655,7 @@
 
   /* ---------- Visão geral: principais investimentos ---------- */
   function renderInvTop() {
+    if (!$('#invTop')) return;
     const total = invTotal();
     const list = state.investments.map(i => ({ i, v: invValue(i.id), l: snapsOf(i.id) }))
       .sort((a, b) => b.v - a.v);
@@ -2515,14 +2718,16 @@
       : [];
     const overdue = scheduledEntries(overdueMonths).filter(x => x.status === 'atrasada');
     renderNumbers(k, list, [...overdue, ...sched], next, overdue);
-    $('#catMeta').textContent = sched.some(x => x.kind === 'expense')
-      ? `${monthLabel(k).split(' ')[0]}${schedMonths.length > 1 ? ` + agendados até ${nextName.toLowerCase()}` : ' + agendados'}`
-      : monthLabel(k);
+    const catMes = `${MONTHS_FULL[+k.slice(5) - 1].slice(0, 3)}<span class="fx-dsk">${MONTHS_FULL[+k.slice(5) - 1].slice(3)}</span>/${k.slice(0, 4)}`;
+    $('#catMeta').innerHTML = sched.some(x => x.kind === 'expense')
+      ? `(${catMes}<span class="fx-dsk">${schedMonths.length > 1 ? ` + agendados até ${nextName.toLowerCase()}` : ' + agendados'}</span>)`
+      : `(${catMes})`;
     $('#catTop').innerHTML = catDonut([...list, ...sched], 6);
     const recent = [...sched, ...docEntries(schedMonths.length ? schedMonths : [k], k), ...list].sort((a, b) => b.date.localeCompare(a.date) || (b.time || '').localeCompare(a.time || ''));
     ovRecent = recent;
+    fillRecentFilters();
     renderRecent();
-    $('#accSummary').innerHTML = accRows(k);
+    if ($('#accSummary')) $('#accSummary').innerHTML = accRows(k);
     renderInvTop();
 
     // Movimentações
@@ -2533,31 +2738,53 @@
       (fo === 'all' || (fo === 'avulso' ? !x.taskId : !!x.taskId)) &&
       (fs === 'all' || (fs === 'received' ? x.kind === 'income' : x.kind === 'expense')) &&
       (!q || `${x.description} ${x.category} ${accName(x.account)} ${x.payee || ''} ${x.by || ''}`.toLowerCase().includes(q)));
-    const movIncome = list.filter(x => x.kind === 'income').reduce((total, x) => total + value(x), 0);
-    const movExpense = list.filter(x => x.kind === 'expense').reduce((total, x) => total + value(x), 0);
+    const movIncome = sum(list, 'income');
+    const movExpense = sum(list, 'expense');
     const movResult = movIncome - movExpense;
-    $('#movKpis').innerHTML = `
-      <div class="mov-kpi is-count"><span class="mov-kpi-icon">${icon('ph-arrows-down-up')}</span><span class="mov-kpi-copy"><small>Lançamentos</small><strong>${list.length}</strong><span>${monthLabel(k)}</span></span></div>
-      <div class="mov-kpi is-income"><span class="mov-kpi-icon">${icon('ph-chart-line-up')}</span><span class="mov-kpi-copy"><small>Receitas</small><strong>${money(movIncome)}</strong><span>${list.filter(x => x.kind === 'income').length} entrada${list.filter(x => x.kind === 'income').length === 1 ? '' : 's'}</span></span></div>
-      <div class="mov-kpi is-expense"><span class="mov-kpi-icon">${icon('ph-receipt')}</span><span class="mov-kpi-copy"><small>Despesas</small><strong>${money(movExpense)}</strong><span>${list.filter(x => x.kind === 'expense').length} saída${list.filter(x => x.kind === 'expense').length === 1 ? '' : 's'}</span></span></div>
-      <div class="mov-kpi is-balance"><span class="mov-kpi-icon">${icon('ph-wallet')}</span><span class="mov-kpi-copy"><small>Resultado</small><strong class="${movResult >= 0 ? 'delta-pos' : 'delta-neg'}">${signed(movResult)}</strong><span>receitas menos despesas</span></span></div>`;
+    $('#movKpis').innerHTML = fxKpis(list);
     const hasMovFilters = Boolean(q || fk !== 'all' || fa !== 'all' || fo !== 'all' || fs !== 'all');
-    $('#movMeta').textContent = `Mostrando ${filtered.length} ${filtered.length === 1 ? 'registro' : 'registros'} de ${monthLabel(k).toLowerCase()}`;
     $('#movClear').hidden = !hasMovFilters;
+    const nFil = [fk, fa, fo, fs].filter(v => v !== 'all').length;
+    const fN = $('#movFilterN');
+    if (fN) { fN.hidden = !nFil; fN.textContent = nFil; }
+    const qm = $('#qm');
+    if (qm && document.activeElement !== qm && qm.value !== $('#q').value) qm.value = $('#q').value;
+    const metaM = $('#movMetaM');
+    if (metaM) metaM.textContent = `${monthLabel(k).replace(' ', ' de ')} · ${filtered.length} lançamento${filtered.length === 1 ? '' : 's'}`;
+    // Ordenação pelo cabeçalho
+    const sortFn = MOV_SORT[movSort.key] || MOV_SORT.date;
+    filtered.sort((a, b) => {
+      const va = sortFn(a), vb = sortFn(b);
+      const c = typeof va === 'string' ? va.localeCompare(vb, 'pt-BR') : va - vb;
+      return c * movSort.dir || byDateDesc(a, b);
+    });
+    movFiltered = filtered;
+    $$('[data-msort]').forEach(b => {
+      const on = b.dataset.msort === movSort.key;
+      b.dataset.label ||= b.textContent.trim();
+      b.innerHTML = `<span>${b.dataset.label}</span>${icon(on ? (movSort.dir > 0 ? 'sort-up' : 'sort-down') : 'sort', 'i-xs')}`;
+      b.classList.toggle('on', on);
+      b.closest('th')?.setAttribute('aria-sort', on ? (movSort.dir > 0 ? 'ascending' : 'descending') : 'none');
+    });
     const movPages = Math.max(1, Math.ceil(filtered.length / MOV_PAGE));
     movPage = Math.min(Math.max(1, movPage), movPages);
     const movStart = (movPage - 1) * MOV_PAGE;
     const movVisible = filtered.slice(movStart, movStart + MOV_PAGE);
-    $('#allRows').innerHTML = movVisible.map(x => txRow(x, true)).join('') || '<tr><td colspan="9" class="empty">Nenhum lançamento encontrado.</td></tr>';
+    $('#allRows').innerHTML = movVisible.map(x => txRow(x, true)).join('') || '<tr><td colspan="9" class="fx-empty">Nenhum lançamento encontrado.</td></tr>';
     hydrateReceiptPreviews($('#view-transactions') || document).catch(() => {});
+    const listM = $('#allRowsM');
+    if (listM) listM.innerHTML = txListM(movVisible, movSort.key === 'date');
     const shownFrom = filtered.length ? movStart + 1 : 0;
     const shownTo = Math.min(movStart + MOV_PAGE, filtered.length);
-    $('#movFooter').innerHTML = `<span>Mostrando <strong>${shownFrom}–${shownTo}</strong> de <strong>${filtered.length}</strong> lançamentos</span>
-      <div class="mov-pages">
-        <button type="button" class="icon-btn" data-mov-page="${movPage - 1}" ${movPage <= 1 ? 'disabled' : ''} aria-label="Página anterior">${icon('chevron-down', 'i-sm mov-page-prev')}</button>
-        <span>${movPage}</span>
-        <button type="button" class="icon-btn" data-mov-page="${movPage + 1}" ${movPage >= movPages ? 'disabled' : ''} aria-label="Próxima página">${icon('chevron-down', 'i-sm mov-page-next')}</button>
-      </div>`;
+    const fIn = sum(filtered, 'income'), fOut = sum(filtered, 'expense'), fRes = fIn - fOut;
+    $('#movFooter').innerHTML = `<span class="fx-count">Mostrando <strong>${shownFrom}–${shownTo}</strong> de <strong>${filtered.length}</strong> movimentaç${filtered.length === 1 ? 'ão' : 'ões'}</span>
+      <div class="fx-totals">
+        <span class="fx-tot-label">${hasMovFilters ? 'Totais filtrados:' : 'Totais do período:'}</span>
+        <span class="fx-tot">Receitas: <b class="num pos">${money(fIn)}</b></span>
+        <span class="fx-tot is-out">Despesas: <b class="num neg">${money(fOut)}</b></span>
+        <span class="fx-tot">Resultado: <b class="num ${fRes < 0 ? 'neg' : 'pos'}">${fxMoney(fRes)}</b></span>
+      </div>
+      ${fxPager(movPage, movPages, 'data-mov-page')}`;
 
     // Contas
     renderAccounts(k);
@@ -2572,6 +2799,7 @@
 
     // Relatórios
     renderReports();
+    requestAnimationFrame(() => fxFitText());
   }
 
   /* ---------- Relatórios: somente o Relatório Financeiro Integrado ---------- */
@@ -3331,6 +3559,9 @@
     $$('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + view));
     $$('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === v || (!!tk && 'tabTasks' in b.dataset)));
     $$('#taskKindSwitch button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+    $('#tabMore')?.classList.toggle('active', ['accounts', 'investments', 'reports', 'audit'].includes(view));
+    fxSheet('more', false);
+    fxSheet('mov', false);
     $('#pageTitle').textContent = TITLES[v];
     $('#pageSub').innerHTML = SUBTITLES[v] || '';
     document.title = `${TITLES[v]} · Matheus do Beiju`;
@@ -3338,7 +3569,7 @@
     if (growOn) avisarPai({ type: 'fp-top' });
     // Telas com ação própria (contas, aplicações, compromissos) não mostram o botão Lançamento, para não confundir
     const hasOwnPrimaryAction = ['investments', 'accounts', 'tasks', 'audit'].includes(view);
-    $('#headTxBtn').hidden = hasOwnPrimaryAction;
+    $('#headTxBtn').hidden = hasOwnPrimaryAction || view === 'transactions';
     $('.mobile-quick-add').hidden = hasOwnPrimaryAction;
     // Pagamentos e cobranças usam o mês do topo; documentação e auditoria mostram tudo
     $('#period').hidden = tk === 'documentacao' || view === 'audit';
@@ -3352,6 +3583,7 @@
     syncPeriodNow();
     if (tk) renderTasks();
     if (v === 'reports') renderReports();
+    requestAnimationFrame(() => fxFitText());
     if (v === 'overview') {
       periodManual = false;
       period = currentMonth();
@@ -3483,6 +3715,7 @@
     const b = e.target.closest('button, .modal-backdrop');
     if (!b) return;
     if (b.classList.contains('modal-backdrop')) { if (e.target === b) closeModals(); return; }
+    if ('closeFirst' in b.dataset) closeModals();
     if (b.dataset.view) show(b.dataset.view);
     else if (b.dataset.go) show(b.dataset.go);
     else if (b.dataset.open) openModal(b.dataset.open, b);
@@ -3608,6 +3841,123 @@
   });
   $('#periodNow')?.addEventListener('click', goCurrentMonth);
   ['#q', '#fKind', '#fAccount', '#fOrigin', '#fStatus'].forEach(s => $(s).addEventListener(s === '#q' ? 'input' : 'change', () => { movPage = 1; render(); }));
+  /* Painéis que sobem de baixo (filtros do extrato e "Mais") */
+  function fxSheet(which, open) {
+    const sheet = $(which === 'more' ? '#moreSheet' : '#movFilters');
+    const bg = $(which === 'more' ? '#moreSheetBg' : '#movSheetBg');
+    const btn = $(which === 'more' ? '#tabMore' : '#movFilterBtn');
+    if (!sheet || !bg) return;
+    if (which === 'more') sheet.hidden = !open; else sheet.classList.toggle('is-open', open);
+    bg.hidden = !open;
+    btn?.setAttribute('aria-expanded', String(open));
+    document.documentElement.classList.toggle('fx-sheet-lock', !!(open || $('#movFilters')?.classList.contains('is-open') || !$('#moreSheet')?.hidden));
+  }
+  $('#qm')?.addEventListener('input', e => { $('#q').value = e.target.value; movPage = 1; render(); });
+  $('#movFilterBtn')?.addEventListener('click', () => fxSheet('mov', true));
+  ['#movSheetBg', '#movSheetClose', '#movSheetOk'].forEach(sl => $(sl)?.addEventListener('click', () => fxSheet('mov', false)));
+  $('#tabMore')?.addEventListener('click', () => {
+    const mu = $('#moreUser');
+    if (mu) mu.textContent = $('#mUserName')?.textContent || '';
+    fxSheet('more', $('#moreSheet').hidden);
+  });
+  $('#moreSheetBg')?.addEventListener('click', () => fxSheet('more', false));
+  $('#moreSheet')?.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.moreProxy) $('#' + b.dataset.moreProxy)?.click();
+    fxSheet('more', false);
+  });
+
+  // Ordenação das colunas de Movimentações
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-msort]');
+    if (!b) return;
+    const k = b.dataset.msort;
+    movSort = movSort.key === k ? { key: k, dir: -movSort.dir } : { key: k, dir: k === 'date' || k === 'value' ? -1 : 1 };
+    movPage = 1;
+    render();
+  });
+  // Filtros de "Últimos lançamentos" (visão geral)
+  ['#oq', '#oKind', '#oCat', '#oAcc', '#oSit', '#oProof'].forEach(s => $(s)?.addEventListener(s === '#oq' ? 'input' : 'change', () => { ovPage = 1; renderRecent(); }));
+  $('#oMore')?.addEventListener('click', e => {
+    const open = e.currentTarget.getAttribute('aria-expanded') !== 'true';
+    e.currentTarget.setAttribute('aria-expanded', String(open));
+    $$('#view-overview .fx-extra').forEach(el => { el.hidden = !open; });
+    renderRecent();
+  });
+  $('#oClear')?.addEventListener('click', () => {
+    $('#oq').value = '';
+    ['#oKind', '#oCat', '#oAcc', '#oSit', '#oProof'].forEach(s => { $(s).value = 'all'; });
+    ovPage = 1;
+    renderRecent();
+  });
+
+  /* Exportação das movimentações filtradas (Excel e PDF) */
+  function movExportRows() {
+    return movFiltered.map(x => {
+      const inc = x.kind === 'income';
+      return {
+        data: fullDate(x.date), hora: x.time || '', descricao: x.description || '', categoria: x.category || 'Outros',
+        conta: accName(x.account), origem: txOrigin(x), situacao: inc ? 'Recebido' : 'Pago',
+        pessoa: x.payee || '', por: x.by || '', valor: value(x), comprovante: x.receiptId ? 'Sim' : 'Não',
+      };
+    });
+  }
+  function movExportTitle() { return `Movimentações — ${monthLabel(period)}`; }
+  $('#movXls')?.addEventListener('click', () => {
+    const rows = movExportRows();
+    const num = n => (Math.round(n * 100) / 100).toFixed(2).replace('.', ',');
+    const th = ['Data', 'Hora', 'Descrição', 'Categoria', 'Conta', 'Origem', 'Situação', 'De/Para', 'Lançado por', 'Valor (R$)', 'Comprovante'];
+    const body = rows.map(r => `<tr><td>${r.data}</td><td>${esc(r.hora)}</td><td>${esc(r.descricao)}</td><td>${esc(r.categoria)}</td><td>${esc(r.conta)}</td><td>${r.origem}</td><td>${r.situacao}</td><td>${esc(r.pessoa)}</td><td>${esc(r.por)}</td><td style="mso-number-format:'\\#\\,\\#\\#0\\.00';text-align:right;color:${r.valor < 0 ? '#c62828' : '#1b7f3b'}">${num(r.valor)}</td><td>${r.comprovante}</td></tr>`).join('');
+    const tIn = rows.filter(r => r.valor > 0).reduce((s, r) => s + r.valor, 0);
+    const tOut = rows.filter(r => r.valor < 0).reduce((s, r) => s - r.valor, 0);
+    const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8">
+      <style>td,th{border:1px solid #c9d3e0;padding:4px 8px;font-family:Arial;font-size:11pt}th{background:#0d2a56;color:#fff}</style></head><body>
+      <table><tr><td colspan="11" style="font-size:14pt;font-weight:bold;border:0">${esc(movExportTitle())}</td></tr>
+      <tr>${th.map(h => `<th>${h}</th>`).join('')}</tr>${body}
+      <tr><td colspan="9" style="text-align:right;font-weight:bold">Receitas</td><td style="text-align:right;font-weight:bold">${num(tIn)}</td><td></td></tr>
+      <tr><td colspan="9" style="text-align:right;font-weight:bold">Despesas</td><td style="text-align:right;font-weight:bold">${num(-tOut)}</td><td></td></tr>
+      <tr><td colspan="9" style="text-align:right;font-weight:bold">Resultado</td><td style="text-align:right;font-weight:bold">${num(tIn - tOut)}</td><td></td></tr>
+      </table></body></html>`;
+    const url = URL.createObjectURL(new Blob(['﻿', html], { type: 'application/vnd.ms-excel;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `movimentacoes-${period}.xls`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  });
+  $('#movPdf')?.addEventListener('click', () => {
+    const rows = movExportRows();
+    const tIn = rows.filter(r => r.valor > 0).reduce((s, r) => s + r.valor, 0);
+    const tOut = rows.filter(r => r.valor < 0).reduce((s, r) => s - r.valor, 0);
+    const res = tIn - tOut;
+    const doc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(movExportTitle())}</title><style>
+      @page { size: A4 landscape; margin: 12mm; }
+      body { font-family: Inter, Arial, sans-serif; color: #0f1d33; font-size: 10.5px; margin: 0; }
+      h1 { font-size: 17px; margin: 0 0 2px; } p { margin: 0 0 10px; color: #5b6b82; }
+      table { width: 100%; border-collapse: collapse; }
+      th { background: #0d2a56; color: #fff; text-align: left; padding: 6px 7px; font-size: 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      td { border: 1px solid #d5dde8; padding: 5px 7px; }
+      tr:nth-child(even) td { background: #f5f7fb; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .r { text-align: right; white-space: nowrap; } .pos { color: #15803d; } .neg { color: #c62828; }
+      .tot { margin-top: 10px; display: flex; gap: 22px; justify-content: flex-end; font-size: 12px; font-weight: 600; }
+    </style></head><body>
+      <h1>${esc(movExportTitle())}</h1><p>${rows.length} movimentaç${rows.length === 1 ? 'ão' : 'ões'} · gerado em ${new Date().toLocaleString('pt-BR')}</p>
+      <table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th>Origem</th><th>Situação</th><th class="r">Valor (R$)</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td>${r.data}</td><td>${esc(r.descricao)}${r.pessoa ? ` <span style="color:#7a879a">· ${esc(r.pessoa)}</span>` : ''}</td><td>${esc(r.categoria)}</td><td>${esc(r.conta)}</td><td>${r.origem}</td><td>${r.situacao}</td><td class="r ${r.valor < 0 ? 'neg' : 'pos'}">${fxMoney(r.valor)}</td></tr>`).join('') || '<tr><td colspan="7">Nenhum lançamento.</td></tr>'}
+      </tbody></table>
+      <div class="tot"><span>Receitas: <span class="pos">${money(tIn)}</span></span><span>Despesas: <span class="neg">${money(tOut)}</span></span><span>Resultado: <span class="${res < 0 ? 'neg' : 'pos'}">${fxMoney(res)}</span></span></div>
+    </body></html>`;
+    let frame = $('#movPrintFrame');
+    if (!frame) {
+      frame = document.createElement('iframe');
+      frame.id = 'movPrintFrame';
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9999px;top:0';
+      document.body.appendChild(frame);
+    }
+    frame.onload = () => setTimeout(() => { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { /* */ } }, 200);
+    frame.srcdoc = doc;
+  });
   $('#movClear')?.addEventListener('click', () => {
     $('#q').value = '';
     $('#fKind').value = 'all';
