@@ -48,10 +48,37 @@
 .contatos-table th { padding: 11px 15px; border-bottom: 1px solid var(--ct-line); background: #f6f8fa; color: #59677a; font-size: 11px; font-weight: 750; letter-spacing: .045em; text-align: left; text-transform: uppercase; }
 .contatos-table td { padding: 14px 15px; border-bottom: 1px solid #e8ecf0; color: #26364a; font-size: 13px; vertical-align: middle; }
 .contatos-table tbody tr:hover { background: #fafbfd; }
+.contatos-record-row { cursor: pointer; transition: background-color .16s ease, box-shadow .16s ease; }
+.contatos-record-row:focus-visible { position: relative; z-index: 1; outline: 2px solid #6f98cc; outline-offset: -2px; }
+.contatos-record-row.is-expanded { background: #f5f8fc; box-shadow: inset 3px 0 0 var(--ct-blue); }
 .contatos-table tbody tr:last-child td { border-bottom: 0; }
 .contatos-note { min-width: 180px; display: flex; flex-direction: column; gap: 5px; }
 .contatos-note time { color: #6c7888; font-size: 12px; font-variant-numeric: tabular-nums; }
 .contatos-note strong { max-width: 330px; color: var(--ct-ink); font-size: 13px; font-weight: 650; line-height: 1.4; white-space: normal; }
+.contatos-history-hint { display: inline-flex; align-items: center; gap: 5px; color: #52709a; font-size: 10px; font-weight: 750; }
+.contatos-history-hint svg { width: 11px; height: 11px; transition: transform .18s ease; }
+.contatos-record-row.is-expanded .contatos-history-hint svg { transform: rotate(90deg); }
+.contatos-history-row:hover { background: transparent !important; }
+.contatos-history-row > td { padding: 0 !important; background: #f7f9fc; border-bottom: 1px solid #dbe3ed; }
+.contatos-history-panel { padding: 20px 24px 22px 46px; border-left: 3px solid var(--ct-blue); }
+.contatos-history-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 16px; }
+.contatos-history-head span { display: block; color: #68778a; font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.contatos-history-head strong { display: block; margin-top: 3px; color: var(--ct-ink); font-size: 15px; }
+.contatos-history-head small { padding: 5px 9px; border-radius: 999px; background: #e7eef8; color: #315d98; font-size: 10px; font-weight: 750; white-space: nowrap; }
+.contatos-timeline { position: relative; display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.contatos-timeline::before { content: ""; position: absolute; top: 14px; bottom: 14px; left: 6px; width: 1px; background: #cbd6e4; }
+.contatos-timeline li { position: relative; display: grid; grid-template-columns: 13px minmax(0, 1fr); gap: 13px; padding-bottom: 12px; }
+.contatos-timeline li:last-child { padding-bottom: 0; }
+.contatos-timeline-dot { position: relative; z-index: 1; width: 13px; height: 13px; margin-top: 13px; border: 3px solid #f7f9fc; border-radius: 50%; background: #8fa2ba; box-shadow: 0 0 0 1px #b4c1d1; }
+.contatos-timeline li.is-selected .contatos-timeline-dot { background: var(--ct-blue); box-shadow: 0 0 0 2px #adc4e2; }
+.contatos-timeline-card { padding: 11px 13px; border: 1px solid #dae2ec; border-radius: 9px; background: #fff; }
+.contatos-timeline li.is-selected .contatos-timeline-card { border-color: #aec5e2; box-shadow: 0 2px 8px rgba(37,89,167,.07); }
+.contatos-timeline-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; color: #6b7889; font-size: 10px; }
+.contatos-timeline-meta time { color: #33475f; font-size: 11px; font-weight: 800; }
+.contatos-timeline-meta em { padding: 3px 6px; border-radius: 999px; background: #e9f0fa; color: #285b9e; font-style: normal; font-weight: 750; }
+.contatos-timeline-card p { margin: 7px 0 0; color: #26364a; font-size: 12px; line-height: 1.5; }
+.contatos-timeline-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+.contatos-history-no-forecast { color: #8a95a3; font-size: 10px; }
 .contatos-launch { min-width: 150px; display: flex; flex-direction: column; gap: 4px; }
 .contatos-launch b { color: var(--ct-ink); }
 .contatos-launch span, .contatos-table td > small { display: block; color: #718094; font-size: 11px; }
@@ -110,6 +137,15 @@
   .contatos-note, .contatos-launch { min-width: 0; }
   .contatos-note strong { max-width: none; }
   .contatos-actions { padding-top: 10px !important; }
+  .contatos-record-row.is-expanded { box-shadow: inset 3px 0 0 var(--ct-blue); }
+  .contatos-history-row { padding: 0 !important; }
+  .contatos-history-row > td { padding: 0 !important; }
+  .contatos-history-row > td::before { display: none; }
+  .contatos-history-panel { padding: 17px 14px 18px 20px; border-left-width: 3px; }
+  .contatos-history-head { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .contatos-timeline-card { padding: 11px; }
+  .contatos-timeline-meta { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .contatos-timeline-foot { align-items: flex-start; flex-direction: column; }
   .contatos-foot { align-items: flex-start; flex-direction: column; padding: 14px 15px; }
   .contatos-pagination { width: 100%; justify-content: space-between; }
 }

@@ -257,7 +257,7 @@
     finSelectionLabel: "",
     finSelectionKey: "",
     finSort: "desc",
-    finSortBy: "data",
+    finSortBy: "created",
     finPage: 1,
     finPageSize: 5,
     finView: "table",
@@ -310,6 +310,7 @@
     contatosPage: 1,
     contatosPer: "10",
     contatosFiltersOpen: true,
+    contatosExpandedRow: "",
     taskQuery: "",
     taskTab: "abertas",
     taskTipo: "",
@@ -630,6 +631,44 @@
   }
   const pick = (arr, key, v) => !v || arr[key] === v;
   const month = (d) => String(d || "").slice(0, 7);
+  function financeMatchesSearch(record, query = state.pesquisa) {
+    const terms = fold(query).trim().split(/\s+/).filter(Boolean);
+    if (!terms.length) return true;
+    const searchable = fold(
+      [
+        record.parceiro,
+        record.observacao,
+        record.centro,
+        record.empresaDepositante,
+        record.contaBancaria,
+        record.demanda,
+        record.sub,
+        record.criadoPor,
+        record.data,
+        record.dataRecebida,
+        finTipo(record),
+        finStatus(record)?.[0],
+        finDisplaySearchValue(record),
+        ...(Array.isArray(record.contatos) ? record.contatos : []).flatMap((contact) => [
+          contact.nota,
+          contact.actor,
+          contact.data,
+          contact.previsao,
+        ]),
+      ].join(" "),
+    );
+    return terms.every((term) => searchable.includes(term));
+  }
+  function finDisplaySearchValue(record) {
+    const kind = finKind(record);
+    const value =
+      kind === "saida"
+        ? money(record.saida)
+        : kind === "entrada_por_fora"
+          ? money(record.recebido)
+          : money(record.previsto);
+    return [value, n2(value), fmt(value)].join(" ");
+  }
   function financeFiltered() {
     const auditIds = state.finReconcileIds;
     return db.finance.filter(
@@ -642,18 +681,7 @@
             (!state.finStatus || finStatus(r)[0] === state.finStatus) &&
             (!state.finCost || r.centro === state.finCost) &&
             (!state.finBank || (r.contaBancaria || "") === state.finBank) &&
-            (!state.pesquisa ||
-              [
-                r.parceiro,
-                r.centro,
-                r.empresaDepositante,
-                r.contaBancaria,
-                r.demanda,
-                r.sub,
-              ]
-                .join(" ")
-                .toLocaleLowerCase("pt-BR")
-                .includes(state.pesquisa.toLocaleLowerCase("pt-BR"))))),
+            financeMatchesSearch(r))),
     );
   }
   function financeAuditScope(source) {
@@ -670,18 +698,7 @@
         (!state.finStatus || finStatus(record)[0] === state.finStatus) &&
         (!state.finCost || record.centro === state.finCost) &&
         (!state.finBank || (record.contaBancaria || "") === state.finBank) &&
-        (!state.pesquisa ||
-          [
-            record.parceiro,
-            record.centro,
-            record.empresaDepositante,
-            record.contaBancaria,
-            record.demanda,
-            record.sub,
-          ]
-            .join(" ")
-            .toLocaleLowerCase("pt-BR")
-            .includes(state.pesquisa.toLocaleLowerCase("pt-BR"))),
+        financeMatchesSearch(record),
     );
   }
   function financeAuditOrigin(record) {
@@ -1155,6 +1172,7 @@
     }
     const direction = state.finSort === "asc" ? 1 : -1;
     const FIN_SORT_KEYS = [
+      "created",
       "data",
       "empresa",
       "parceiro",
@@ -1175,6 +1193,10 @@
       return money(r.previsto);
     };
     const compareFinSort = (a, b, key) => {
+      if (key === "created")
+        return String(a.criadoEm || a.data || "").localeCompare(
+          String(b.criadoEm || b.data || ""),
+        );
       if (key === "data")
         return String(a.data || "").localeCompare(String(b.data || ""));
       if (key === "empresa")
@@ -1218,9 +1240,13 @@
     const rows = [...financeFiltered()].sort((a, b) => {
       const primary = compareFinSort(a, b, sortBy);
       if (primary) return primary * direction;
+      if (sortBy !== "created") {
+        const byCreated = compareFinSort(a, b, "created");
+        if (byCreated) return byCreated * -1;
+      }
       if (sortBy !== "data") {
         const byDate = compareFinSort(a, b, "data");
-        if (byDate) return byDate;
+        if (byDate) return byDate * direction;
       }
       return String(a.id || "").localeCompare(String(b.id || ""));
     });
@@ -1285,7 +1311,7 @@
         )
         .join(
           "",
-        )}</select></div><div class="field"><label>Empresa</label><select class="control" id="fin-company"><option value="">Todas</option>${subdivisions.map((s) => `<option value="${esc(s)}" ${s === state.empresa ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div><div class="field"><label>Tipo</label><select class="control" id="fin-type"><option value="">Todos</option>${["Receita", "Entrada por fora", "Saída"].map((s) => `<option value="${s}" ${state.finType === s ? "selected" : ""}>${s}</option>`).join("")}</select></div><div class="field"><label>Situação</label><select class="control" id="fin-status"><option value="">Todas</option>${["Concluído", "Em aberto", "Pendente", "Recebido", "Pago", "Valor excedente — revisar"].map((s) => `<option ${s === state.finStatus ? "selected" : ""}>${s}</option>`).join("")}</select></div><div class="field"><label>Centro de custo</label><select class="control" id="fin-cost"><option value="">Todos</option>${costs.map((s) => `<option value="${esc(s)}" ${s === state.finCost ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div><div class="field"><label>Conta Bancária</label><select class="control" id="fin-bank"><option value="">Todas</option>${banks.map((s) => `<option value="${esc(s)}" ${s === state.finBank ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div><div class="field fin-partner-field"><label>Parceiro / referência</label><div class="search-control"><svg><use href="#i-search"></use></svg><input id="fin-search" value="${esc(state.pesquisa)}" placeholder="Buscar parceiro ou referência..."></div></div><button type="button" class="btn primary fin-filter-btn" id="fin-apply"><svg><use href="#i-search"></use></svg>Filtrar</button><button type="button" class="btn fin-clear-btn" id="fin-clear"><svg><use href="#i-history"></use></svg>Limpar</button></div>`;
+        )}</select></div><div class="field"><label>Empresa</label><select class="control" id="fin-company"><option value="">Todas</option>${subdivisions.map((s) => `<option value="${esc(s)}" ${s === state.empresa ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div><div class="field"><label>Tipo</label><select class="control" id="fin-type"><option value="">Todos</option>${["Receita", "Entrada por fora", "Saída"].map((s) => `<option value="${s}" ${state.finType === s ? "selected" : ""}>${s}</option>`).join("")}</select></div><div class="field"><label>Situação</label><select class="control" id="fin-status"><option value="">Todas</option>${["Concluído", "Em aberto", "Pendente", "Recebido", "Pago", "Valor excedente — revisar"].map((s) => `<option ${s === state.finStatus ? "selected" : ""}>${s}</option>`).join("")}</select></div><div class="field"><label>Centro de custo</label><select class="control" id="fin-cost"><option value="">Todos</option>${costs.map((s) => `<option value="${esc(s)}" ${s === state.finCost ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div><div class="field"><label>Conta Bancária</label><select class="control" id="fin-bank"><option value="">Todas</option>${banks.map((s) => `<option value="${esc(s)}" ${s === state.finBank ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div><div class="field fin-partner-field"><label>Pesquisar itens</label><div class="search-control"><svg><use href="#i-search"></use></svg><input id="fin-search" value="${esc(state.pesquisa)}" placeholder="Parceiro, observação, valor, usuário..."></div></div><button type="button" class="btn primary fin-filter-btn" id="fin-apply"><svg><use href="#i-search"></use></svg>Filtrar</button><button type="button" class="btn fin-clear-btn" id="fin-clear"><svg><use href="#i-history"></use></svg>Limpar</button></div>`;
     // Valor da linha = valor do lançamento (previsto na receita; recebido na
     // entrada; saída na despesa). O rodapé NÃO soma tudo: separa caixa e pendência.
     const rowValue = finDisplayValue;
@@ -1377,9 +1403,9 @@
         drawFinance();
       };
     });
-    $("#fin-sort").value = state.finSortBy === "data" ? state.finSort : "desc";
+    $("#fin-sort").value = state.finSortBy === "created" ? state.finSort : "desc";
     $("#fin-sort").onchange = (e) => {
-      state.finSortBy = "data";
+      state.finSortBy = "created";
       state.finSort = e.target.value === "asc" ? "asc" : "desc";
       state.finPage = 1;
       drawFinance();
@@ -1395,6 +1421,12 @@
     };
     $("#fin-search").oninput = (e) => {
       state.pesquisa = e.target.value;
+    };
+    $("#fin-search").onkeydown = (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      state.finPage = 1;
+      render();
     };
     $("#fin-apply").onclick = () => {
       state.finPage = 1;
@@ -7859,6 +7891,28 @@
     ).join("");
     return `<div class="contatos-evidence">${previews}${files.length > 3 ? `<button type="button" class="contatos-evidence-more" data-view-files="contact:${esc(contato.id)}">+${files.length - 3}</button>` : ""}</div>`;
   }
+  function contatoRowKey(lancamento, contato) {
+    return String(
+      contato.id ||
+        `${lancamento.id}:${contato.data || ""}:${contato.at || ""}:${contato.nota || ""}`,
+    );
+  }
+  function contatoHistoryHTML(lancamento, selectedId) {
+    const history = finContatos(lancamento)
+      .slice()
+      .sort((a, b) =>
+        String(b.data + (b.at || "")).localeCompare(
+          String(a.data + (a.at || "")),
+        ),
+      );
+    return `<div class="contatos-history-panel"><div class="contatos-history-head"><div><span>Histórico do lançamento</span><strong>${esc(lancamento.parceiro || "Lançamento financeiro")}</strong></div><small>${history.length} contato${history.length === 1 ? "" : "s"} registrado${history.length === 1 ? "" : "s"}</small></div><ol class="contatos-timeline">${history
+      .map((item) => {
+        const selected = String(item.id || "") === String(selectedId || "");
+        const forecast = contatoForecastMeta(item.previsao);
+        return `<li class="${selected ? "is-selected" : ""}"><span class="contatos-timeline-dot"></span><div class="contatos-timeline-card"><div class="contatos-timeline-meta"><time datetime="${esc(item.data || "")}">${dateBR(item.data)}</time><span>${esc(item.actor || "Responsável não informado")}</span>${selected ? "<em>Registro selecionado</em>" : ""}</div><p>${esc(item.nota)}</p><div class="contatos-timeline-foot">${item.previsao ? `<span class="contatos-forecast ${forecast.cls}">${icon("calendar")}${forecast.label}</span>` : '<span class="contatos-history-no-forecast">Sem previsão de pagamento</span>'}${(item.anexos || []).length ? `<button type="button" class="contato-history-files" data-view-files="contact:${esc(item.id)}">${icon("image")}${item.anexos.length} ${item.anexos.length === 1 ? "imagem" : "imagens"}</button>` : ""}</div></div></li>`;
+      })
+      .join("")}</ol></div>`;
+  }
   function drawContatos() {
     const table = $("#contatos-table");
     if (!table) return;
@@ -7924,7 +7978,10 @@
     table.innerHTML = `<table class="contatos-table"><thead><tr><th>Contato</th><th>Conversa</th><th>Lançamento</th><th>Empresa</th><th>Previsão</th><th>Situação</th><th>Responsável</th><th class="contatos-actions-col">Ações</th></tr></thead><tbody>${shown.map(({ lancamento, contato }) => {
       const forecast = contatoForecastMeta(contato.previsao);
       const aberto = finFalta(lancamento) > 0.009;
-      return `<tr><td data-label="Contato"><div class="contatos-note"><time datetime="${esc(contato.data || "")}">${dateBR(contato.data)}</time><strong>${esc(contato.nota)}</strong></div></td><td data-label="Conversa">${contatoEvidenceHTML(contato)}</td><td data-label="Lançamento"><div class="contatos-launch"><b>${esc(lancamento.parceiro || "—")}</b><span>${fmt(lancamento.previsto)} previsto${aberto ? ` · <em>${fmt(finFalta(lancamento))} em aberto</em>` : ""}</span></div></td><td data-label="Empresa"><b>${esc(lancamento.sub || "—")}</b>${lancamento.centro ? `<small>${esc(lancamento.centro)}</small>` : ""}</td><td data-label="Previsão"><span class="contatos-forecast ${forecast.cls}">${forecast.cls !== "none" ? icon("calendar") : ""}${forecast.label}</span></td><td data-label="Situação"><span class="contatos-status ${aberto ? "open" : "closed"}"><i></i>${aberto ? "Em aberto" : "Concluído"}</span></td><td data-label="Responsável"><span class="contatos-actor">${esc(contato.actor || "Não informado")}</span></td><td data-label="Ações" class="contatos-actions"><button type="button" class="contatos-icon-btn" data-contato-pendente="${esc(lancamento.id)}" title="Registrar novo contato" aria-label="Registrar novo contato">${icon("plus")}</button><button type="button" class="contatos-open-btn" data-edit-fin="${esc(lancamento.id)}">Ver lançamento</button></td></tr>`;
+      const rowKey = contatoRowKey(lancamento, contato);
+      const expanded = state.contatosExpandedRow === rowKey;
+      const contactCount = finContatos(lancamento).length;
+      return `<tr class="contatos-record-row${expanded ? " is-expanded" : ""}" data-contatos-expand="${esc(rowKey)}" tabindex="0" aria-expanded="${expanded}"><td data-label="Contato"><div class="contatos-note"><time datetime="${esc(contato.data || "")}">${dateBR(contato.data)}</time><strong>${esc(contato.nota)}</strong><span class="contatos-history-hint">${icon("chev")}Histórico · ${contactCount} registro${contactCount === 1 ? "" : "s"}</span></div></td><td data-label="Conversa">${contatoEvidenceHTML(contato)}</td><td data-label="Lançamento"><div class="contatos-launch"><b>${esc(lancamento.parceiro || "—")}</b><span>${fmt(lancamento.previsto)} previsto${aberto ? ` · <em>${fmt(finFalta(lancamento))} em aberto</em>` : ""}</span></div></td><td data-label="Empresa"><b>${esc(lancamento.sub || "—")}</b>${lancamento.centro ? `<small>${esc(lancamento.centro)}</small>` : ""}</td><td data-label="Previsão"><span class="contatos-forecast ${forecast.cls}">${forecast.cls !== "none" ? icon("calendar") : ""}${forecast.label}</span></td><td data-label="Situação"><span class="contatos-status ${aberto ? "open" : "closed"}"><i></i>${aberto ? "Em aberto" : "Concluído"}</span></td><td data-label="Responsável"><span class="contatos-actor">${esc(contato.actor || "Não informado")}</span></td><td data-label="Ações" class="contatos-actions"><button type="button" class="contatos-icon-btn" data-contato-pendente="${esc(lancamento.id)}" title="Registrar novo contato" aria-label="Registrar novo contato">${icon("plus")}</button><button type="button" class="contatos-open-btn" data-edit-fin="${esc(lancamento.id)}">Ver lançamento</button></td></tr>${expanded ? `<tr class="contatos-history-row"><td colspan="8">${contatoHistoryHTML(lancamento, contato.id)}</td></tr>` : ""}`;
     }).join("") || `<tr><td colspan="8"><div class="contatos-empty">${icon("users")}<strong>Nenhum contato encontrado</strong><p>Ajuste os filtros ou registre um contato em um lançamento pendente.</p><button type="button" class="btn primary" data-goto="pendentes">Ver lançamentos pendentes</button></div></td></tr>`}</tbody></table>`;
     const first = rows.length ? start + 1 : 0;
     const last = Math.min(start + shown.length, rows.length);
@@ -7975,6 +8032,20 @@
         state.contatosPage = Number(button.dataset.contatosPage) || 1;
         drawContatos();
         $("#contatos-table")?.scrollIntoView({ block: "nearest" });
+      };
+    });
+    $$('[data-contatos-expand]').forEach((row) => {
+      const toggle = (event) => {
+        if (event.target.closest("button, a, input, select, textarea, label")) return;
+        const key = row.dataset.contatosExpand || "";
+        state.contatosExpandedRow = state.contatosExpandedRow === key ? "" : key;
+        drawContatos();
+      };
+      row.onclick = toggle;
+      row.onkeydown = (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        toggle(event);
       };
     });
   }
