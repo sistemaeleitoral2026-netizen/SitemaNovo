@@ -282,6 +282,7 @@
   let taskPage = 1;
   const TASK_PAGE = 8;
   let movPage = 1;
+  let movAllPeriods = false;
   const MOV_PAGE = 10;
   let movSort = { key: 'date', dir: -1 };
   let movFiltered = [];
@@ -456,13 +457,14 @@
   window.addEventListener('resize', () => { clearTimeout(fxFitTimer); fxFitTimer = setTimeout(() => fxFitText(), 120); });
 
   /** Quatro indicadores do mês: lançamentos, receitas, despesas e resultado. */
-  function fxKpis(list) {
+  function fxKpis(list, allPeriods = false) {
     const inc = sum(list, 'income'), exp = sum(list, 'expense'), res = inc - exp;
     const nIn = list.filter(x => x.kind === 'income').length, nOut = list.length - nIn;
+    const periodLabel = allPeriods ? 'no período' : 'no mês';
     return `
       <div class="block fx-kpi is-blue"><span class="fx-kpi-ico">${icon('arrow-left-right')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Lançamentos</span><strong class="num">${list.length}</strong><small>Registros no período</small></div></div>
-      <div class="block fx-kpi is-green"><span class="fx-kpi-ico">${icon('arrow-up-right-b')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Receitas</span><strong class="num pos">${money(inc)}</strong><small>${nIn ? `${nIn} entrada${nIn === 1 ? '' : 's'} no mês` : 'Entradas no mês'}</small></div></div>
-      <div class="block fx-kpi is-red"><span class="fx-kpi-ico">${icon('arrow-down-b')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Despesas</span><strong class="num neg">${money(exp)}</strong><small>${nOut ? `${nOut} saída${nOut === 1 ? '' : 's'} no mês` : 'Saídas no mês'}</small></div></div>
+      <div class="block fx-kpi is-green"><span class="fx-kpi-ico">${icon('arrow-up-right-b')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Receitas</span><strong class="num pos">${money(inc)}</strong><small>${nIn ? `${nIn} entrada${nIn === 1 ? '' : 's'} ${periodLabel}` : `Entradas ${periodLabel}`}</small></div></div>
+      <div class="block fx-kpi is-red"><span class="fx-kpi-ico">${icon('arrow-down-b')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Despesas</span><strong class="num neg">${money(exp)}</strong><small>${nOut ? `${nOut} saída${nOut === 1 ? '' : 's'} ${periodLabel}` : `Saídas ${periodLabel}`}</small></div></div>
       <div class="block fx-kpi is-teal ${res < 0 ? 'is-neg' : ''}"><span class="fx-kpi-ico">${icon('equals')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Resultado</span><strong class="num ${res < 0 ? 'neg' : 'res'}">${fxMoney(res)}</strong><small>Receitas menos despesas</small></div></div>`;
   }
 
@@ -2731,17 +2733,18 @@
     renderInvTop();
 
     // Movimentações
+    const movList = movAllPeriods ? state.txs.slice().sort(byDateDesc) : list;
     const q = $('#q').value.trim().toLowerCase(), fk = $('#fKind').value, fa = $('#fAccount').value;
     const fo = $('#fOrigin')?.value || 'all', fs = $('#fStatus')?.value || 'all';
-    const filtered = list.filter(x =>
+    const filtered = movList.filter(x =>
       (fk === 'all' || x.kind === fk) && (fa === 'all' || x.account === fa) &&
       (fo === 'all' || (fo === 'avulso' ? !x.taskId : !!x.taskId)) &&
       (fs === 'all' || (fs === 'received' ? x.kind === 'income' : x.kind === 'expense')) &&
       (!q || `${x.description} ${x.category} ${accName(x.account)} ${x.payee || ''} ${x.by || ''}`.toLowerCase().includes(q)));
-    const movIncome = sum(list, 'income');
-    const movExpense = sum(list, 'expense');
+    const movIncome = sum(movList, 'income');
+    const movExpense = sum(movList, 'expense');
     const movResult = movIncome - movExpense;
-    $('#movKpis').innerHTML = fxKpis(list);
+    $('#movKpis').innerHTML = fxKpis(movList, movAllPeriods);
     const hasMovFilters = Boolean(q || fk !== 'all' || fa !== 'all' || fo !== 'all' || fs !== 'all');
     $('#movClear').hidden = !hasMovFilters;
     const nFil = [fk, fa, fo, fs].filter(v => v !== 'all').length;
@@ -2750,7 +2753,7 @@
     const qm = $('#qm');
     if (qm && document.activeElement !== qm && qm.value !== $('#q').value) qm.value = $('#q').value;
     const metaM = $('#movMetaM');
-    if (metaM) metaM.textContent = `${monthLabel(k).replace(' ', ' de ')} · ${filtered.length} lançamento${filtered.length === 1 ? '' : 's'}`;
+    if (metaM) metaM.textContent = `${movAllPeriods ? 'Todo o período' : monthLabel(k).replace(' ', ' de ')} · ${filtered.length} lançamento${filtered.length === 1 ? '' : 's'}`;
     // Ordenação pelo cabeçalho
     const sortFn = MOV_SORT[movSort.key] || MOV_SORT.date;
     filtered.sort((a, b) => {
@@ -3484,7 +3487,11 @@
     }
     if (!ms.includes(period)) period = ms.includes(currentMonth()) ? currentMonth() : ms[0];
     const now = currentMonth();
-    $('#period').innerHTML = ms.map(m => `<option value="${m}" ${m === period ? 'selected' : ''}>${monthLabel(m)}${m === now ? ' (atual)' : ''}</option>`).join('');
+    const selectAll = view === 'transactions' && movAllPeriods;
+    const allOption = view === 'transactions'
+      ? `<option value="all" ${selectAll ? 'selected' : ''}>Todo o período</option>`
+      : '';
+    $('#period').innerHTML = allOption + ms.map(m => `<option value="${m}" ${!selectAll && m === period ? 'selected' : ''}>${monthLabel(m)}${m === now ? ' (atual)' : ''}</option>`).join('');
     syncPeriodNow();
   }
 
@@ -3492,7 +3499,7 @@
   function syncPeriodNow() {
     const btn = $('#periodNow');
     if (!btn) return;
-    btn.hidden = $('#period').hidden || !period || period === currentMonth();
+    btn.hidden = $('#period').hidden || (view === 'transactions' && movAllPeriods) || !period || period === currentMonth();
   }
 
   function goCurrentMonth() {
@@ -3573,6 +3580,7 @@
     $('.mobile-quick-add').hidden = hasOwnPrimaryAction;
     // Pagamentos e cobranças usam o mês do topo; documentação e auditoria mostram tudo
     $('#period').hidden = tk === 'documentacao' || view === 'audit';
+    fillPeriod();
     if (view === 'audit') loadAudit();
     if (v !== 'overview' && (periodManual || period !== currentMonth())) {
       periodManual = false;
@@ -3833,6 +3841,16 @@
       render();
       return;
     }
+    if (view === 'transactions' && e.target.value === 'all') {
+      movAllPeriods = true;
+      period = currentMonth();
+      periodManual = false;
+      movPage = 1;
+      syncPeriodNow();
+      render();
+      return;
+    }
+    movAllPeriods = false;
     period = e.target.value;
     periodManual = period !== currentMonth();
     movPage = 1;
@@ -3903,7 +3921,7 @@
       };
     });
   }
-  function movExportTitle() { return `Movimentações — ${monthLabel(period)}`; }
+  function movExportTitle() { return `Movimentações — ${movAllPeriods ? 'Todo o período' : monthLabel(period)}`; }
   $('#movXls')?.addEventListener('click', () => {
     const rows = movExportRows();
     const num = n => (Math.round(n * 100) / 100).toFixed(2).replace('.', ',');
@@ -3921,7 +3939,7 @@
       </table></body></html>`;
     const url = URL.createObjectURL(new Blob(['﻿', html], { type: 'application/vnd.ms-excel;charset=utf-8' }));
     const a = document.createElement('a');
-    a.href = url; a.download = `movimentacoes-${period}.xls`;
+    a.href = url; a.download = `movimentacoes-${movAllPeriods ? 'todo-periodo' : period}.xls`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   });
