@@ -3955,9 +3955,9 @@
     } else if (page === "financeiro") {
       companyPicker("#company-picker-financeiro");
       costChart(financeFiltered());
+      drawFinance();
     } else if (page === "importar") {
       drawImportPage();
-      drawFinance();
     } else if (page === "empresas") {
       drawEmpresas();
     } else if (page === "pendentes") {
