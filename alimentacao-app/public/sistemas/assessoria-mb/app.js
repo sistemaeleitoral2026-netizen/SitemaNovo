@@ -115,6 +115,7 @@
     demandas: "Demandas e Tarefas",
     minhas: "Minhas tarefas",
     tarefa: "Detalhes da tarefa",
+    contatos: "Contatos",
     anexos: "Comprovantes",
     auditoria: "Auditoria",
     "sem-data-recebida": "Sem Data Recebida",
@@ -301,6 +302,14 @@
     histTo: "",
     histPage: 1,
     auditPage: 1,
+    contatosCompany: "",
+    contatosStatus: "",
+    contatosPeriod: "all",
+    contatosQuery: "",
+    contatosSort: "recent",
+    contatosPage: 1,
+    contatosPer: "10",
+    contatosFiltersOpen: true,
     taskQuery: "",
     taskTab: "abertas",
     taskTipo: "",
@@ -413,6 +422,9 @@
     const lists = [];
     for (const r of snapshot.finance || [])
       for (const a of r.anexos || []) lists.push(a);
+    for (const r of snapshot.finance || [])
+      for (const contato of r.contatos || [])
+        for (const a of contato.anexos || []) lists.push(a);
     for (const t of snapshot.tasks || [])
       for (const a of t.anexos || []) lists.push(a);
     for (const ed of Object.values(snapshot.historyEdits || {}))
@@ -3974,6 +3986,8 @@
       drawTasks();
     } else if (page === "tarefa") {
       drawTaskDetail();
+    } else if (page === "contatos") {
+      drawContatos();
     } else if (page === "anexos") {
       drawAnexos();
     } else if (page === "auditoria") {
@@ -4102,7 +4116,7 @@
             String(a.data + (a.at || "")),
           ),
         );
-      html += `<div class="contato-register"><p class="field-note wide"><b>${esc(obj.sub || "—")}</b> · ${esc(obj.parceiro || "—")} · falta receber <b>${fmt(finFalta(obj))}</b></p><div class="field"><label>Data do contato</label><input class="control" name="contatoData" type="date" value="${esc(todayISO())}" required></div><div class="field"><label>Previsão de pagamento (opcional)</label><input class="control" name="contatoPrevisao" type="date"></div><div class="field wide"><label>O que foi dito</label><div class="contato-chips">${CONTATO_SUGESTOES.map((t) => `<button type="button" class="contato-chip" data-contato-chip="${esc(t)}">${esc(t)}</button>`).join("")}</div><textarea class="control" name="contatoNota" placeholder="Ex.: Diz que paga na segunda" required></textarea></div>${hist.length ? `<div class="form-section">Contatos anteriores</div><ul class="contato-hist wide">${hist.map((c) => `<li><span class="muted nowrap">${dateBR(c.data)}${c.actor ? " · " + esc(c.actor) : ""}</span> ${esc(c.nota)}${c.previsao ? ` <span class="pill info">prev. ${dateBR(c.previsao)}</span>` : ""}</li>`).join("")}</ul>` : ""}</div>`;
+      html += `<div class="contato-register"><p class="field-note wide"><b>${esc(obj.sub || "—")}</b> · ${esc(obj.parceiro || "—")} · falta receber <b>${fmt(finFalta(obj))}</b></p><div class="field"><label>Data do contato</label><input class="control" name="contatoData" type="date" value="${esc(todayISO())}" required></div><div class="field"><label>Previsão de pagamento (opcional)</label><input class="control" name="contatoPrevisao" type="date"></div><div class="field wide"><label>O que foi dito</label><div class="contato-chips">${CONTATO_SUGESTOES.map((t) => `<button type="button" class="contato-chip" data-contato-chip="${esc(t)}">${esc(t)}</button>`).join("")}</div><textarea class="control" name="contatoNota" placeholder="Ex.: Diz que paga na segunda" required></textarea></div><div class="field wide contato-attachment-field"><div class="contato-attachment-title"><div><label>Capturas da conversa (opcional)</label><small>Antes de anexar, você poderá borrar nomes, números e rostos.</small></div><span>${icon("shield")}Tratamento local</span></div><div class="contato-upload" data-contato-upload><div class="contato-upload-list" data-contato-upload-list></div><label class="contato-upload-zone"><input type="file" name="contatoAnexo" accept="image/jpeg,image/png,image/webp" multiple><span class="contato-upload-icon">${icon("image")}</span><b>Adicionar imagens da conversa</b><small>JPG, PNG ou WEBP · até 10 MB por imagem</small></label></div></div>${hist.length ? `<div class="form-section">Contatos anteriores</div><ul class="contato-hist wide">${hist.map((c) => `<li><div><span class="muted nowrap">${dateBR(c.data)}${c.actor ? " · " + esc(c.actor) : ""}</span> ${esc(c.nota)}${c.previsao ? ` <span class="pill info">prev. ${dateBR(c.previsao)}</span>` : ""}</div>${(c.anexos || []).length ? `<button type="button" class="contato-history-files" data-view-files="contact:${esc(c.id)}">${icon("image")}${c.anexos.length} ${(c.anexos.length === 1 ? "imagem" : "imagens")}</button>` : ""}</li>`).join("")}</ul>` : ""}</div>`;
     } else if (kind === "task") {
       const tipo = obj ? taskTipo(obj) : TASK_FIN;
       const tl = obj ? taskTipoLanc(obj) : "saida";
@@ -4365,6 +4379,7 @@
           nota.focus();
         }),
       );
+      wireContatoUpload($("#modal-body [data-contato-upload]"));
       setTimeout(() => nota?.focus(), 50);
     } else if (kind === "recebimento") {
       const valor = $("#modal-body [name=novaBaixaValor]");
@@ -4592,6 +4607,9 @@
             previsao,
             actor: MB.nome || "",
             at: new Date().toISOString(),
+            anexos: Array.from(e.target.elements.contatoAnexo?.files || []).map(
+              storeFile,
+            ),
           },
         ]),
       };
@@ -5143,7 +5161,7 @@
     if (e.target.id === "modal-layer") closeModal();
   };
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeModal();
+    if (e.key === "Escape" && !$("#privacy-layer")?.classList.contains("open")) closeModal();
   });
   $("#csv-export").onclick = () => {
     const rows = financeFiltered();
@@ -5335,6 +5353,14 @@
       pendCount.title = total
         ? `${total} lançamento(s) com valor pendente`
         : "";
+    }
+    const contactCount = $("#count-contatos");
+    if (contactCount) {
+      const total = contatosRows().length;
+      contactCount.textContent = total ? (total > 99 ? "99+" : total) : "";
+      contactCount.title = total
+        ? `${total} contato(s) registrado(s) nos lançamentos`
+        : "Nenhum contato registrado";
     }
     const missingDateCount = $("#count-sem-data-recebida");
     if (missingDateCount) {
@@ -5630,6 +5656,188 @@
       zone.addEventListener("drop", (e) => add(e.dataTransfer?.files));
     });
   }
+  let privacyResolve = null;
+  let privacySourceName = "imagem";
+  let privacyHistory = [];
+  let privacyDrawing = false;
+  function closePrivacyEditor(result = null) {
+    const layer = $("#privacy-layer");
+    layer.hidden = true;
+    layer.classList.remove("open");
+    document.body.classList.remove("privacy-open");
+    const done = privacyResolve;
+    privacyResolve = null;
+    if (done) done(result);
+  }
+  function pixelateAt(canvas, x, y, size) {
+    const ctx = canvas.getContext("2d");
+    const half = size / 2;
+    const sx = Math.max(0, Math.round(x - half));
+    const sy = Math.max(0, Math.round(y - half));
+    const sw = Math.min(canvas.width - sx, Math.round(size));
+    const sh = Math.min(canvas.height - sy, Math.round(size));
+    if (sw < 2 || sh < 2) return;
+    const tiny = document.createElement("canvas");
+    tiny.width = Math.max(2, Math.round(sw / 12));
+    tiny.height = Math.max(2, Math.round(sh / 12));
+    const tctx = tiny.getContext("2d");
+    tctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, tiny.width, tiny.height);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, half, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(tiny, 0, 0, tiny.width, tiny.height, sx, sy, sw, sh);
+    ctx.restore();
+  }
+  function privacyCanvasPoint(canvas, event) {
+    const box = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - box.left) / box.width) * canvas.width,
+      y: ((event.clientY - box.top) / box.height) * canvas.height,
+    };
+  }
+  function openPrivacyEditor(file) {
+    return new Promise((resolve) => {
+      privacyResolve = resolve;
+      privacySourceName = file.name || "imagem";
+      privacyHistory = [];
+      const layer = $("#privacy-layer");
+      const canvas = $("#privacy-canvas");
+      const ctx = canvas.getContext("2d");
+      const image = new Image();
+      const url = URL.createObjectURL(file);
+      image.onload = () => {
+        const max = 2000;
+        const scale = Math.min(1, max / Math.max(image.naturalWidth, image.naturalHeight));
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        canvas.dataset.original = canvas.toDataURL("image/jpeg", 0.92);
+        URL.revokeObjectURL(url);
+        layer.hidden = false;
+        requestAnimationFrame(() => layer.classList.add("open"));
+        document.body.classList.add("privacy-open");
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        privacyResolve = null;
+        toast("Não foi possível abrir esta imagem.");
+        resolve(null);
+      };
+      image.src = url;
+    });
+  }
+  function restorePrivacyData(dataUrl) {
+    const canvas = $("#privacy-canvas");
+    const image = new Image();
+    image.onload = () => canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    image.src = dataUrl;
+  }
+  function wirePrivacyEditor() {
+    const canvas = $("#privacy-canvas");
+    const size = $("#privacy-size");
+    const brushSize = () => Number(size.value) * (canvas.width / Math.max(canvas.clientWidth, 1));
+    size.oninput = () => ($("#privacy-size-value").textContent = `${size.value} px`);
+    canvas.addEventListener("pointerdown", (event) => {
+      if (!privacyResolve) return;
+      event.preventDefault();
+      privacyDrawing = true;
+      canvas.setPointerCapture?.(event.pointerId);
+      privacyHistory.push(canvas.toDataURL("image/jpeg", 0.92));
+      if (privacyHistory.length > 12) privacyHistory.shift();
+      const point = privacyCanvasPoint(canvas, event);
+      pixelateAt(canvas, point.x, point.y, brushSize());
+    });
+    canvas.addEventListener("pointermove", (event) => {
+      if (!privacyDrawing) return;
+      event.preventDefault();
+      for (const sample of event.getCoalescedEvents?.() || [event]) {
+        const point = privacyCanvasPoint(canvas, sample);
+        pixelateAt(canvas, point.x, point.y, brushSize());
+      }
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((name) =>
+      canvas.addEventListener(name, () => (privacyDrawing = false)),
+    );
+    $("#privacy-undo").onclick = () => {
+      const prior = privacyHistory.pop();
+      if (prior) restorePrivacyData(prior);
+    };
+    $("#privacy-reset").onclick = () => {
+      if (canvas.dataset.original) {
+        privacyHistory.push(canvas.toDataURL("image/jpeg", 0.92));
+        restorePrivacyData(canvas.dataset.original);
+      }
+    };
+    $("#privacy-save").onclick = () => {
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) return toast("Não foi possível preparar a imagem.");
+          const base = privacySourceName.replace(/\.[^.]+$/, "").replace(/[^a-z0-9_-]+/gi, "-").slice(0, 70);
+          closePrivacyEditor(
+            new File([blob], `${base || "conversa"}-protegida.jpg`, {
+              type: "image/jpeg",
+              lastModified: Date.now(),
+            }),
+          );
+        },
+        "image/jpeg",
+        0.9,
+      );
+    };
+    $("#privacy-close").onclick = () => closePrivacyEditor(null);
+    $("#privacy-cancel").onclick = () => closePrivacyEditor(null);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && $("#privacy-layer")?.classList.contains("open")) {
+        event.preventDefault();
+        closePrivacyEditor(null);
+      }
+    });
+  }
+  function wireContatoUpload(wrap) {
+    if (!wrap) return;
+    const input = wrap.querySelector('input[type="file"]');
+    const list = wrap.querySelector("[data-contato-upload-list]");
+    const dt = new DataTransfer();
+    const urls = [];
+    const draw = () => {
+      urls.splice(0).forEach((url) => URL.revokeObjectURL(url));
+      list.innerHTML = Array.from(dt.files).map((file, index) => {
+        const url = URL.createObjectURL(file);
+        urls.push(url);
+        return `<article class="contato-upload-item"><img src="${url}" alt="Prévia da imagem protegida"><div><b>${esc(file.name)}</b><small>${fmtBytes(file.size)} · pronta para envio</small></div><button type="button" data-contato-upload-remove="${index}" aria-label="Remover imagem">${icon("trash")}</button></article>`;
+      }).join("");
+      input.files = dt.files;
+      wrap.classList.toggle("has-files", dt.files.length > 0);
+    };
+    const addFiles = async (files) => {
+      for (const file of Array.from(files || [])) {
+        if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+          toast("Use imagens JPG, PNG ou WEBP.");
+          continue;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+          toast("Cada imagem pode ter no máximo 10 MB.");
+          continue;
+        }
+        const protectedFile = await openPrivacyEditor(file);
+        if (protectedFile) dt.items.add(protectedFile);
+      }
+      draw();
+    };
+    input.onchange = () => {
+      const picked = Array.from(input.files);
+      input.value = "";
+      void addFiles(picked);
+    };
+    list.onclick = (event) => {
+      const button = event.target.closest("[data-contato-upload-remove]");
+      if (!button) return;
+      dt.items.remove(Number(button.dataset.contatoUploadRemove));
+      draw();
+    };
+  }
   function filesFor(ref) {
     const p = ref.indexOf(":"),
       k = ref.slice(0, p),
@@ -5662,6 +5870,14 @@
         title: r.nome || r.descricao || "Registro",
         sub: `Prestação de contas · ${dateBR(r.data)} · ${fmt(r.valor)}${r.banco ? " · " + r.banco : ""}`,
         files: r.anexos || [],
+      };
+    }
+    if (k === "contact") {
+      const found = contatosRows().find(({ contato }) => contato.id === id);
+      return found && {
+        title: found.lancamento.parceiro || "Contato",
+        sub: `Contato de ${dateBR(found.contato.data)} · ${found.lancamento.sub || "Empresa não informada"}`,
+        files: found.contato.anexos || [],
       };
     }
     return null;
@@ -5721,6 +5937,7 @@
   $("#viewer-layer").onclick = (e) => {
     if (e.target.id === "viewer-layer") closeViewer();
   };
+  wirePrivacyEditor();
   document.addEventListener(
     "click",
     (e) => {
@@ -7614,6 +7831,152 @@
     const btn = `<button type="button" class="inline-btn contato-btn" data-contato-pendente="${esc(r.id)}">${icon("plus")}${c ? "Novo contato" : "Registrar contato"}</button>`;
     if (!c) return `<span class="muted contato-none">Sem contato</span>${btn}`;
     return `<div class="contato-last"><b>${esc(c.nota)}</b>${c.previsao ? `<span class="pill info">Prev. ${dateBR(c.previsao)}</span>` : ""}<span class="muted">${dateBR(c.data)}${c.actor ? " · " + esc(c.actor) : ""}${n > 1 ? ` · ${n} contatos` : ""}</span></div>${btn}`;
+  }
+  function contatosRows() {
+    return db.finance.flatMap((lancamento) =>
+      finContatos(lancamento).map((contato) => ({ lancamento, contato })),
+    );
+  }
+  function contatoForecastMeta(previsao) {
+    if (!previsao) return { label: "Não informada", cls: "none" };
+    const hoje = todayISO();
+    if (previsao < hoje) return { label: `Atrasada · ${dateBR(previsao)}`, cls: "late" };
+    if (previsao === hoje) return { label: "Previsto para hoje", cls: "today" };
+    return { label: dateBR(previsao), cls: "future" };
+  }
+  function contatoPeriodStart(period) {
+    if (period === "all") return "";
+    const now = new Date(`${todayISO()}T12:00:00`);
+    if (period === "month") return todayISO().slice(0, 7) + "-01";
+    now.setDate(now.getDate() - Number(period || 0));
+    return now.toLocaleDateString("en-CA");
+  }
+  function contatoEvidenceHTML(contato) {
+    const files = contato.anexos || [];
+    if (!files.length) return '<span class="contatos-no-evidence">—</span>';
+    const previews = files.slice(0, 3).map((file, index) =>
+      `<button type="button" class="contatos-evidence-thumb" data-view-files="contact:${esc(contato.id)}" data-file-index="${index}" aria-label="Abrir ${esc(file.name || "imagem da conversa")}">${file.signedUrl ? `<img src="${esc(file.signedUrl)}" alt="">` : icon("image")}</button>`,
+    ).join("");
+    return `<div class="contatos-evidence">${previews}${files.length > 3 ? `<button type="button" class="contatos-evidence-more" data-view-files="contact:${esc(contato.id)}">+${files.length - 3}</button>` : ""}</div>`;
+  }
+  function drawContatos() {
+    const table = $("#contatos-table");
+    if (!table) return;
+    const all = contatosRows();
+    const companies = [...new Set(all.map(({ lancamento }) => lancamento.sub).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, "pt-BR"));
+    const periodStart = contatoPeriodStart(state.contatosPeriod);
+    const query = fold(state.contatosQuery.trim());
+    let rows = all.filter(({ lancamento, contato }) => {
+      if (state.contatosCompany && lancamento.sub !== state.contatosCompany) return false;
+      const aberto = finFalta(lancamento) > 0.009;
+      if (state.contatosStatus === "open" && !aberto) return false;
+      if (state.contatosStatus === "closed" && aberto) return false;
+      if (periodStart && String(contato.data || "") < periodStart) return false;
+      if (query) {
+        const haystack = fold([
+          lancamento.sub,
+          lancamento.parceiro,
+          lancamento.centro,
+          lancamento.observacao,
+          contato.nota,
+          contato.actor,
+        ].join(" "));
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    });
+    rows.sort((a, b) => {
+      if (state.contatosSort === "forecast") {
+        const ap = a.contato.previsao || "9999-12-31";
+        const bp = b.contato.previsao || "9999-12-31";
+        return ap.localeCompare(bp) || String(b.contato.data).localeCompare(String(a.contato.data));
+      }
+      if (state.contatosSort === "company") {
+        return String(a.lancamento.sub || "").localeCompare(String(b.lancamento.sub || ""), "pt-BR") || String(b.contato.data).localeCompare(String(a.contato.data));
+      }
+      return String(b.contato.data + (b.contato.at || "")).localeCompare(String(a.contato.data + (a.contato.at || "")));
+    });
+    const filteredLaunches = [...new Map(rows.map((row) => [row.lancamento.id, row.lancamento])).values()];
+    const openLaunches = filteredLaunches.filter((lancamento) => finFalta(lancamento) > 0.009);
+    const today = todayISO();
+    const futureForecasts = rows.filter(({ contato }) => contato.previsao && contato.previsao >= today).length;
+    const outstanding = openLaunches.reduce((sum, lancamento) => sum + finFalta(lancamento), 0);
+    const summaryCard = (cls, ico, label, value, detail) =>
+      `<article class="contatos-kpi ${cls}"><span>${icon(ico)}</span><div><small>${label}</small><strong>${value}</strong><p>${detail}</p></div></article>`;
+    $("#contatos-summary").innerHTML =
+      summaryCard("primary", "users", "Contatos registrados", rows.length, "no filtro selecionado") +
+      summaryCard("neutral", "receipt", "Lançamentos acompanhados", filteredLaunches.length, `${openLaunches.length} ainda em aberto`) +
+      summaryCard("info", "calendar", "Previsões futuras", futureForecasts, "pagamentos previstos") +
+      summaryCard("warning", "database", "Saldo em aberto", fmt(outstanding), "nos lançamentos acompanhados");
+    $("#contatos-result-count").textContent = `${rows.length} registro${rows.length === 1 ? "" : "s"} encontrado${rows.length === 1 ? "" : "s"}`;
+    $("#contatos-filter-toggle").setAttribute("aria-expanded", String(state.contatosFiltersOpen));
+    $("#contatos-filter-toggle").classList.toggle("is-closed", !state.contatosFiltersOpen);
+    const filters = $("#contatos-filters");
+    filters.hidden = !state.contatosFiltersOpen;
+    filters.innerHTML = `<label><span>Pesquisar</span><div class="contatos-search">${icon("search")}<input type="search" id="contatos-query" value="${esc(state.contatosQuery)}" placeholder="Parceiro, anotação ou responsável" autocomplete="off"></div></label><label><span>Empresa</span><select class="control" id="contatos-company"><option value="">Todas as empresas</option>${companies.map((company) => `<option value="${esc(company)}" ${company === state.contatosCompany ? "selected" : ""}>${esc(company)}</option>`).join("")}</select></label><label><span>Situação do lançamento</span><select class="control" id="contatos-status"><option value="">Todas</option><option value="open" ${state.contatosStatus === "open" ? "selected" : ""}>Em aberto</option><option value="closed" ${state.contatosStatus === "closed" ? "selected" : ""}>Concluído</option></select></label><label><span>Período do contato</span><select class="control" id="contatos-period"><option value="all" ${state.contatosPeriod === "all" ? "selected" : ""}>Todo o período</option><option value="30" ${state.contatosPeriod === "30" ? "selected" : ""}>Últimos 30 dias</option><option value="90" ${state.contatosPeriod === "90" ? "selected" : ""}>Últimos 90 dias</option><option value="month" ${state.contatosPeriod === "month" ? "selected" : ""}>Este mês</option></select></label><label><span>Ordenar por</span><select class="control" id="contatos-sort"><option value="recent" ${state.contatosSort === "recent" ? "selected" : ""}>Mais recentes</option><option value="forecast" ${state.contatosSort === "forecast" ? "selected" : ""}>Próxima previsão</option><option value="company" ${state.contatosSort === "company" ? "selected" : ""}>Empresa (A–Z)</option></select></label><button type="button" class="btn contatos-clear" id="contatos-clear">${icon("refresh")}Limpar</button>`;
+    $("#contatos-per").value = state.contatosPer;
+    const per = Number(state.contatosPer) || 10;
+    const pages = Math.max(1, Math.ceil(rows.length / per));
+    state.contatosPage = Math.min(Math.max(1, state.contatosPage), pages);
+    const start = (state.contatosPage - 1) * per;
+    const shown = rows.slice(start, start + per);
+    table.innerHTML = `<table class="contatos-table"><thead><tr><th>Contato</th><th>Conversa</th><th>Lançamento</th><th>Empresa</th><th>Previsão</th><th>Situação</th><th>Responsável</th><th class="contatos-actions-col">Ações</th></tr></thead><tbody>${shown.map(({ lancamento, contato }) => {
+      const forecast = contatoForecastMeta(contato.previsao);
+      const aberto = finFalta(lancamento) > 0.009;
+      return `<tr><td data-label="Contato"><div class="contatos-note"><time datetime="${esc(contato.data || "")}">${dateBR(contato.data)}</time><strong>${esc(contato.nota)}</strong></div></td><td data-label="Conversa">${contatoEvidenceHTML(contato)}</td><td data-label="Lançamento"><div class="contatos-launch"><b>${esc(lancamento.parceiro || "—")}</b><span>${fmt(lancamento.previsto)} previsto${aberto ? ` · <em>${fmt(finFalta(lancamento))} em aberto</em>` : ""}</span></div></td><td data-label="Empresa"><b>${esc(lancamento.sub || "—")}</b>${lancamento.centro ? `<small>${esc(lancamento.centro)}</small>` : ""}</td><td data-label="Previsão"><span class="contatos-forecast ${forecast.cls}">${forecast.cls !== "none" ? icon("calendar") : ""}${forecast.label}</span></td><td data-label="Situação"><span class="contatos-status ${aberto ? "open" : "closed"}"><i></i>${aberto ? "Em aberto" : "Concluído"}</span></td><td data-label="Responsável"><span class="contatos-actor">${esc(contato.actor || "Não informado")}</span></td><td data-label="Ações" class="contatos-actions"><button type="button" class="contatos-icon-btn" data-contato-pendente="${esc(lancamento.id)}" title="Registrar novo contato" aria-label="Registrar novo contato">${icon("plus")}</button><button type="button" class="contatos-open-btn" data-edit-fin="${esc(lancamento.id)}">Ver lançamento</button></td></tr>`;
+    }).join("") || `<tr><td colspan="8"><div class="contatos-empty">${icon("users")}<strong>Nenhum contato encontrado</strong><p>Ajuste os filtros ou registre um contato em um lançamento pendente.</p><button type="button" class="btn primary" data-goto="pendentes">Ver lançamentos pendentes</button></div></td></tr>`}</tbody></table>`;
+    const first = rows.length ? start + 1 : 0;
+    const last = Math.min(start + shown.length, rows.length);
+    $("#contatos-foot").innerHTML = `<span>Mostrando ${first} a ${last} de ${rows.length} registros</span><div class="contatos-pagination"><button type="button" data-contatos-page="${state.contatosPage - 1}" ${state.contatosPage === 1 ? "disabled" : ""} aria-label="Página anterior">${icon("chevleft")}</button><b>${state.contatosPage} de ${pages}</b><button type="button" data-contatos-page="${state.contatosPage + 1}" ${state.contatosPage === pages ? "disabled" : ""} aria-label="Próxima página">${icon("chev")}</button></div>`;
+    $("#contatos-filter-toggle").onclick = () => {
+      state.contatosFiltersOpen = !state.contatosFiltersOpen;
+      drawContatos();
+    };
+    const bindFilter = (id, key) => {
+      const control = $("#" + id);
+      if (!control) return;
+      control.onchange = () => {
+        state[key] = control.value;
+        state.contatosPage = 1;
+        drawContatos();
+      };
+    };
+    bindFilter("contatos-company", "contatosCompany");
+    bindFilter("contatos-status", "contatosStatus");
+    bindFilter("contatos-period", "contatosPeriod");
+    bindFilter("contatos-sort", "contatosSort");
+    bindFilter("contatos-per", "contatosPer");
+    const queryInput = $("#contatos-query");
+    if (queryInput) {
+      queryInput.onchange = () => {
+        state.contatosQuery = queryInput.value;
+        state.contatosPage = 1;
+        drawContatos();
+      };
+      queryInput.onkeydown = (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        queryInput.blur();
+      };
+    }
+    $("#contatos-clear").onclick = () => {
+      state.contatosCompany = "";
+      state.contatosStatus = "";
+      state.contatosPeriod = "all";
+      state.contatosQuery = "";
+      state.contatosSort = "recent";
+      state.contatosPage = 1;
+      drawContatos();
+    };
+    $$('[data-contatos-page]').forEach((button) => {
+      button.onclick = () => {
+        if (button.disabled) return;
+        state.contatosPage = Number(button.dataset.contatosPage) || 1;
+        drawContatos();
+        $("#contatos-table")?.scrollIntoView({ block: "nearest" });
+      };
+    });
   }
   function pendingRecords() {
     return db.finance.filter(

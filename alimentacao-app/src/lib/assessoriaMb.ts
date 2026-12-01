@@ -59,6 +59,8 @@ export type MbContato = {
   previsao?: string
   actor?: string
   at?: string
+  /** Capturas da conversa, já tratadas no navegador antes do envio. */
+  anexos?: MbAnexoMeta[]
 }
 
 function parseContatos(raw: unknown): MbContato[] {
@@ -495,7 +497,10 @@ export async function carregarEstadoAssessoria(): Promise<MbDbPayload> {
       origem: (r.origem as string) || 'Cadastro manual',
       observacao,
       recebimentos,
-      contatos: parseContatos(r.contatos),
+      contatos: parseContatos(r.contatos).map((contato) => ({
+        ...contato,
+        anexos: anexosFor(anexoRows, 'contato', contato.id, signed),
+      })),
       anexos: anexosFor(anexoRows, 'lancamento', r.id as string, signed),
       criadoPorId,
       criadoPor: criadoPorId ? nomePorId.get(criadoPorId) || '' : '',
@@ -755,6 +760,11 @@ export async function salvarEstadoAssessoria(
     ...r,
     id: ensureUuid(r.id),
     anexos: remapAnexos(r.anexos),
+    contatos: parseContatos(r.contatos).map((contato) => ({
+      ...contato,
+      id: ensureUuid(contato.id),
+      anexos: remapAnexos(r.contatos?.find((item) => item.id === contato.id)?.anexos),
+    })),
   }))
   const tasks = payload.tasks.map((r) => ({
     ...r,
@@ -835,6 +845,8 @@ export async function salvarEstadoAssessoria(
                 saida: money(r.saida),
                 tipo_lancamento: normalizeFinanceType(r.tipoLancamento, r.previsto, recebido, r.saida),
                 recebimentos,
+                // Anexos vivem em mb_anexos; o JSON do lançamento guarda só
+                // os dados textuais do contato, sem URL ou arquivo duplicado.
                 contatos: parseContatos(r.contatos),
                 origem: r.origem || 'Cadastro manual',
                 observacao: r.observacao || null,
@@ -874,6 +886,10 @@ export async function salvarEstadoAssessoria(
           })()
         : Promise.resolve(),
       syncAnexosLote('lancamento', rowsToUpsert),
+      syncAnexosLote(
+        'contato',
+        rowsToUpsert.flatMap((row) => row.contatos || []),
+      ),
     ])
   }
 
@@ -1099,7 +1115,7 @@ export async function salvarEstadoAssessoria(
   // senão cada salvamento reescrevia o metadado de todo mundo, sempre, e
   // ficava mais lento quanto mais lançamentos existissem.
   async function syncAnexosLote(
-    entidade: 'lancamento' | 'tarefa' | 'prestacao',
+    entidade: 'lancamento' | 'tarefa' | 'prestacao' | 'contato',
     items: { id: string; anexos?: MbAnexoMeta[] }[],
   ) {
     if (!items.length) return

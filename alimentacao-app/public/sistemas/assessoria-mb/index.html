@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="./styles/app.css" />
     <link rel="stylesheet" href="./styles/painel.css?v=2" />
     <link rel="stylesheet" href="./styles/pendentes.css?v=1" />
+    <link rel="stylesheet" href="./styles/contatos.css?v=2" />
     <link rel="stylesheet" href="./styles/lancamento.css?v=2" />
     <link rel="stylesheet" href="./styles/importacao.css?v=1" />
     <link rel="stylesheet" href="./styles/relatorios.css?v=2" />
@@ -332,7 +333,12 @@
             <svg><use href="#i-file"></use></svg>Prestação de Contas
           </button>
           <div class="nav-label">Controle</div>
-          <button class="nav-btn" data-page="anexos" data-group="Controle">
+          <button class="nav-btn" data-page="contatos" data-group="Controle">
+            <svg><use href="#i-users"></use></svg>Contatos<span
+              class="nav-count"
+              id="count-contatos"
+            ></span></button
+          ><button class="nav-btn" data-page="anexos" data-group="Controle">
             <svg><use href="#i-clip"></use></svg>Comprovantes</button
           ><button class="nav-btn" data-page="auditoria" data-group="Controle">
             <svg><use href="#i-shield"></use></svg>Auditoria
@@ -1169,6 +1175,61 @@
             <div id="task-detail" class="td-detail"></div>
           </section>
           <section
+            id="page-contatos"
+            class="page-section contatos-page"
+            data-screen-label="Contatos"
+          >
+            <div class="contatos-heading">
+              <div class="contatos-heading-main">
+                <span class="contatos-heading-icon"
+                  ><svg><use href="#i-users"></use></svg
+                ></span>
+                <div>
+                  <span class="contatos-eyebrow">Controle de recebimentos</span>
+                  <h1>Contatos</h1>
+                  <p>
+                    Acompanhe as tratativas registradas nos lançamentos e as
+                    previsões de pagamento informadas.
+                  </p>
+                </div>
+              </div>
+              <button class="btn primary" type="button" data-goto="pendentes">
+                <svg><use href="#i-clock"></use></svg>Ver pendências
+              </button>
+            </div>
+            <div class="contatos-summary" id="contatos-summary"></div>
+            <section class="panel contatos-filter-panel">
+              <div class="contatos-filter-head">
+                <div>
+                  <h2>Histórico de contatos</h2>
+                  <p id="contatos-result-count"></p>
+                </div>
+                <button type="button" class="contatos-filter-toggle" id="contatos-filter-toggle" aria-expanded="true">
+                  <svg><use href="#i-filter"></use></svg>Filtros
+                </button>
+              </div>
+              <div class="contatos-filters" id="contatos-filters"></div>
+            </section>
+            <section class="panel contatos-ledger">
+              <div class="contatos-ledger-head">
+                <div>
+                  <h2>Registros</h2>
+                  <p>Do contato mais recente para o mais antigo.</p>
+                </div>
+                <label class="contatos-per-page">
+                  <span>Exibir</span>
+                  <select class="control" id="contatos-per">
+                    <option value="10">10 por página</option>
+                    <option value="20">20 por página</option>
+                    <option value="50">50 por página</option>
+                  </select>
+                </label>
+              </div>
+              <div class="table-wrap" id="contatos-table"></div>
+              <div class="contatos-foot" id="contatos-foot"></div>
+            </section>
+          </section>
+          <section
             id="page-anexos"
             class="page-section"
             data-screen-label="Comprovantes"
@@ -1482,10 +1543,59 @@
         </div>
       </div>
     </div>
+    <div
+      class="privacy-layer"
+      id="privacy-layer"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="privacy-title"
+      hidden
+    >
+      <div class="privacy-editor">
+        <header class="privacy-head">
+          <div>
+            <span>Proteção de dados</span>
+            <h3 id="privacy-title">Borrar informações da imagem</h3>
+            <p>Passe o pincel sobre nomes, números e rostos antes de salvar.</p>
+          </div>
+          <button type="button" class="privacy-close" id="privacy-close" aria-label="Fechar editor">
+            <svg><use href="#i-x"></use></svg>
+          </button>
+        </header>
+        <div class="privacy-workspace">
+          <div class="privacy-canvas-wrap" id="privacy-canvas-wrap">
+            <canvas id="privacy-canvas"></canvas>
+          </div>
+          <aside class="privacy-tools">
+            <div class="privacy-tip">
+              <svg><use href="#i-shield"></use></svg>
+              <p><b>Como usar</b>Arraste sobre cada informação que deseja ocultar. O efeito aplicado é permanente no arquivo salvo.</p>
+            </div>
+            <label class="privacy-size">
+              <span>Tamanho do pincel <b id="privacy-size-value">48 px</b></span>
+              <input type="range" id="privacy-size" min="20" max="120" value="48" />
+            </label>
+            <div class="privacy-actions-secondary">
+              <button type="button" class="btn" id="privacy-undo">Desfazer</button>
+              <button type="button" class="btn" id="privacy-reset">Restaurar original</button>
+            </div>
+          </aside>
+        </div>
+        <footer class="privacy-foot">
+          <span>A imagem só será enviada depois que o contato for salvo.</span>
+          <div>
+            <button type="button" class="btn" id="privacy-cancel">Cancelar</button>
+            <button type="button" class="btn primary" id="privacy-save">
+              <svg><use href="#i-shield"></use></svg>Usar imagem protegida
+            </button>
+          </div>
+        </footer>
+      </div>
+    </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <script src="./vendor/xlsx.full.min.js?v=1"></script>
-    <script src="./app.js?v=72"></script>
+    <script src="./app.js?v=73"></script>
     <script src="./relatorios.js?v=6"></script>
   </body>
 </html>

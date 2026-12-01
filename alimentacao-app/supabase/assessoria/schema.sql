@@ -188,7 +188,7 @@ create index if not exists mb_auditoria_at_idx
 create table if not exists public.mb_anexos (
   id uuid primary key default gen_random_uuid(),
   entidade text not null
-    check (entidade in ('lancamento', 'tarefa', 'prestacao')),
+    check (entidade in ('lancamento', 'tarefa', 'prestacao', 'contato')),
   entidade_id uuid not null,
   nome text not null,
   mime text,
