@@ -3480,11 +3480,8 @@
 
   function fillPeriod() {
     const ms = months();
-    // Visão geral é sempre o mês atual; nas outras telas mantém a escolha manual.
-    if (view === 'overview' || !periodManual || !period || !ms.includes(period)) {
-      period = currentMonth();
-      if (view === 'overview') periodManual = false;
-    }
+    // Mantém o mês escolhido pela pessoa; sem escolha manual, usa o mês atual.
+    if (!periodManual || !period || !ms.includes(period)) period = currentMonth();
     if (!ms.includes(period)) period = ms.includes(currentMonth()) ? currentMonth() : ms[0];
     const now = currentMonth();
     const selectAll = view === 'transactions' && movAllPeriods;
@@ -3833,14 +3830,6 @@
 
   let periodManual = false; // a pessoa escolheu um mês: não troca sozinho ao recarregar do banco
   $('#period').addEventListener('change', e => {
-    // Visão geral fica no mês atual; em outras telas a pessoa escolhe o período.
-    if (view === 'overview') {
-      period = currentMonth();
-      periodManual = false;
-      e.target.value = period;
-      render();
-      return;
-    }
     if (view === 'transactions' && e.target.value === 'all') {
       movAllPeriods = true;
       period = currentMonth();
