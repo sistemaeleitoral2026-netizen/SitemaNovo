@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="./styles/painel.css?v=2" />
     <link rel="stylesheet" href="./styles/pendentes.css?v=1" />
     <link rel="stylesheet" href="./styles/lancamento.css?v=2" />
+    <link rel="stylesheet" href="./styles/importacao.css?v=1" />
     <link rel="stylesheet" href="./styles/relatorios.css?v=2" />
   </head>
   <body>
@@ -304,6 +305,8 @@
             data-group="Financeiro"
           >
             <svg><use href="#i-card"></use></svg>Lançamentos</button
+          ><button class="nav-btn" data-page="importar" data-group="Financeiro">
+            <svg><use href="#i-upload"></use></svg>Importar</button
           ><button
             class="nav-btn"
             data-page="pendentes"
@@ -868,6 +871,181 @@
             <div class="section" id="cost-center-section"></div>
           </section>
           <section
+            id="page-importar"
+            class="page-section import-page"
+            data-screen-label="Importar lançamentos"
+          >
+            <div class="heading import-heading">
+              <div>
+                <span class="import-eyebrow">Importação em massa</span>
+                <h1>Importar lançamentos</h1>
+                <p>
+                  Baixe o modelo, preencha os lançamentos e valide a planilha
+                  antes de salvar no financeiro.
+                </p>
+              </div>
+              <button
+                type="button"
+                class="btn primary"
+                id="import-template-download"
+              >
+                <svg><use href="#i-dl"></use></svg>Baixar planilha modelo
+              </button>
+            </div>
+
+            <div class="import-step-grid" aria-label="Etapas da importação">
+              <article class="import-step">
+                <span>1</span>
+                <div>
+                  <b>Baixe o modelo</b
+                  ><small
+                    >Ele inclui exemplos, instruções e opções válidas.</small
+                  >
+                </div>
+              </article>
+              <article class="import-step">
+                <span>2</span>
+                <div>
+                  <b>Preencha sem mudar os títulos</b
+                  ><small>Use uma linha para cada lançamento financeiro.</small>
+                </div>
+              </article>
+              <article class="import-step">
+                <span>3</span>
+                <div>
+                  <b>Envie e confira</b
+                  ><small>Nada será gravado antes da sua confirmação.</small>
+                </div>
+              </article>
+            </div>
+
+            <div class="panel import-main-card">
+              <div class="import-card-head">
+                <div class="import-card-icon">
+                  <svg><use href="#i-upload"></use></svg>
+                </div>
+                <div>
+                  <h2>Enviar planilha preenchida</h2>
+                  <p>Formatos aceitos: XLSX, XLS e CSV.</p>
+                </div>
+              </div>
+              <label
+                class="import-dropzone"
+                id="import-dropzone"
+                for="import-file"
+              >
+                <input
+                  type="file"
+                  id="import-file"
+                  accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                  hidden
+                />
+                <span class="import-drop-icon"
+                  ><svg><use href="#i-upload"></use></svg
+                ></span>
+                <b>Arraste a planilha aqui ou clique para selecionar</b>
+                <small>O arquivo será apenas validado neste momento.</small>
+              </label>
+              <div id="import-file-summary"></div>
+            </div>
+
+            <div class="import-help-grid">
+              <section class="panel import-guide">
+                <div class="import-section-title">
+                  <svg><use href="#i-info"></use></svg>
+                  <div>
+                    <h2>Como preencher</h2>
+                    <p>
+                      Você não precisa preencher todos os cabeçalhos. Veja o que
+                      é necessário para cada tipo.
+                    </p>
+                  </div>
+                </div>
+                <div class="import-common-note">
+                  <b>Em todas as linhas:</b> preencha
+                  <code>Tipo de lançamento</code>, <code>Empresa</code>,
+                  <code>Descrição</code> e <code>Data</code>.
+                </div>
+                <div class="table-wrap import-fill-wrap">
+                  <table class="import-fill-table">
+                    <thead>
+                      <tr>
+                        <th>Tipo</th>
+                        <th>Preencha também</th>
+                        <th>Quando preencher</th>
+                        <th>Pode deixar vazio</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><code>receita</code></td>
+                        <td><b>A receber</b> ou <b>Recebido</b></td>
+                        <td>
+                          Se informar <b>Recebido</b>, preencha também
+                          <b>Data recebida</b>.
+                        </td>
+                        <td>Saída</td>
+                      </tr>
+                      <tr>
+                        <td><code>entrada_por_fora</code></td>
+                        <td><b>Recebido</b> e <b>Data recebida</b></td>
+                        <td>Use para crédito que já entrou diretamente.</td>
+                        <td>A receber e Saída</td>
+                      </tr>
+                      <tr>
+                        <td><code>saida</code></td>
+                        <td><b>Saída</b></td>
+                        <td>Use para despesa ou pagamento realizado.</td>
+                        <td>
+                          A receber, Recebido, Data recebida e Empresa
+                          depositante
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p class="import-optional-note">
+                  <b>Sempre opcionais:</b> Centro de custo, Conta bancária,
+                  Empresa depositante e Observação. Se informar centro ou conta,
+                  use uma opção cadastrada no sistema.
+                </p>
+              </section>
+              <aside class="panel import-options">
+                <div class="import-section-title">
+                  <svg><use href="#i-list"></use></svg>
+                  <div>
+                    <h2>Opções disponíveis</h2>
+                    <p>Cadastros usados para validar a importação.</p>
+                  </div>
+                </div>
+                <div id="import-current-options"></div>
+              </aside>
+            </div>
+
+            <section class="panel import-preview" id="import-preview" hidden>
+              <div class="import-preview-head">
+                <div>
+                  <h2>Conferência da planilha</h2>
+                  <p id="import-preview-subtitle"></p>
+                </div>
+                <div class="actions">
+                  <button type="button" class="btn" id="import-clear">
+                    Trocar arquivo</button
+                  ><button
+                    type="button"
+                    class="btn primary"
+                    id="import-confirm"
+                    disabled
+                  >
+                    <svg><use href="#i-check"></use></svg>Importar lançamentos
+                  </button>
+                </div>
+              </div>
+              <div class="import-result-cards" id="import-result-cards"></div>
+              <div class="table-wrap" id="import-preview-table"></div>
+            </section>
+          </section>
+          <section
             id="page-historico"
             class="page-section"
             data-screen-label="Histórico financeiro"
@@ -1306,7 +1484,8 @@
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-    <script src="./app.js?v=70"></script>
+    <script src="./vendor/xlsx.full.min.js?v=1"></script>
+    <script src="./app.js?v=71"></script>
     <script src="./relatorios.js?v=6"></script>
   </body>
 </html>

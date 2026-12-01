@@ -110,6 +110,7 @@
     "tarefas-historico": "Prestação de contas",
     dashboard: "Painel",
     financeiro: "Lançamentos",
+    importar: "Importar lançamentos",
     pendentes: "Pendentes",
     demandas: "Demandas e Tarefas",
     minhas: "Minhas tarefas",
@@ -3441,6 +3442,482 @@
         `.${more}\n\nOK = salvar mesmo assim\nCancelar = voltar sem salvar`,
     );
   }
+
+  /* ---------- IMPORTAÇÃO EM MASSA DE LANÇAMENTOS ---------- */
+  let importState = { fileName: "", rows: [], ready: false };
+  const importHeaders = [
+    "Tipo de lançamento",
+    "Empresa",
+    "Descrição",
+    "Centro de custo",
+    "Data",
+    "Data recebida",
+    "Empresa depositante",
+    "Conta bancária",
+    "A receber",
+    "Recebido",
+    "Saída",
+    "Observação",
+  ];
+  const importHeaderAliases = {
+    tipo_de_lancamento: "tipo",
+    tipo_lancamento: "tipo",
+    tipo: "tipo",
+    empresa: "empresa",
+    descricao: "descricao",
+    parceiro: "descricao",
+    beneficiario: "descricao",
+    centro_de_custo: "centro",
+    centro: "centro",
+    data: "data",
+    data_do_lancamento: "data",
+    data_recebida: "dataRecebida",
+    data_do_recebimento: "dataRecebida",
+    empresa_depositante: "empresaDepositante",
+    empresa_que_depositou_o_pagamento: "empresaDepositante",
+    conta_bancaria: "contaBancaria",
+    conta: "contaBancaria",
+    banco: "contaBancaria",
+    a_receber: "previsto",
+    previsto: "previsto",
+    recebido: "recebido",
+    saida: "saida",
+    observacao: "observacao",
+  };
+  function importKey(value) {
+    return String(value ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLocaleLowerCase("pt-BR")
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+  }
+  function importText(value) {
+    return String(value ?? "").trim();
+  }
+  function importDate(value) {
+    if (value == null || value === "") return "";
+    if (value instanceof Date && !Number.isNaN(value.getTime()))
+      return value.toLocaleDateString("en-CA");
+    if (typeof value === "number" && value > 20000 && window.XLSX?.SSF) {
+      const parsed = window.XLSX.SSF.parse_date_code(value);
+      if (parsed)
+        return `${parsed.y}-${String(parsed.m).padStart(2, "0")}-${String(parsed.d).padStart(2, "0")}`;
+    }
+    const raw = importText(value);
+    let match = raw.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+    if (match)
+      return `${match[1]}-${match[2].padStart(2, "0")}-${match[3].padStart(2, "0")}`;
+    match = raw.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/);
+    if (match)
+      return `${match[3]}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}`;
+    return "";
+  }
+  function importMoney(value) {
+    if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+    const raw = importText(value);
+    if (!raw) return 0;
+    const clean = raw.replace(/R\$/gi, "").replace(/\s/g, "");
+    const normalized = clean.includes(",")
+      ? clean.replace(/\./g, "").replace(",", ".")
+      : clean;
+    const parsed = Number(normalized.replace(/[^0-9.-]/g, ""));
+    return Number.isFinite(parsed) ? parsed : NaN;
+  }
+  function importLookup(value, options) {
+    const wanted = importKey(value);
+    if (!wanted) return "";
+    return options.find((item) => importKey(item) === wanted) || "";
+  }
+  function importKind(value) {
+    return (
+      {
+        receita: "receita",
+        entrada_por_fora: "entrada_por_fora",
+        entrada: "entrada_por_fora",
+        saida: "saida",
+      }[importKey(value)] || ""
+    );
+  }
+  function importRowToRecord(source, rowNumber) {
+    const normalized = {};
+    Object.entries(source || {}).forEach(([header, value]) => {
+      const field = importHeaderAliases[importKey(header)];
+      if (field) normalized[field] = value;
+    });
+    if (!Object.values(normalized).some((value) => importText(value) !== ""))
+      return null;
+    const errors = [];
+    const tipo = importKind(normalized.tipo);
+    const sub = importLookup(normalized.empresa, subdivisions);
+    const parceiro = caps(normalized.descricao);
+    const centroRaw = importText(normalized.centro);
+    const centro = importLookup(centroRaw, COST_CODES);
+    const bankRaw = importText(normalized.contaBancaria);
+    const contaBancaria = importLookup(bankRaw, db.banks || []);
+    const data = importDate(normalized.data);
+    const dataRecebida = importDate(normalized.dataRecebida);
+    const previsto = importMoney(normalized.previsto);
+    const recebido = importMoney(normalized.recebido);
+    const saida = importMoney(normalized.saida);
+    if (!tipo)
+      errors.push("Tipo inválido: use receita, entrada_por_fora ou saida.");
+    if (!sub) errors.push("Empresa não encontrada nos cadastros.");
+    if (!parceiro) errors.push("Descrição obrigatória.");
+    if (!data) errors.push("Data inválida; use DD/MM/AAAA.");
+    if (centroRaw && !centro)
+      errors.push("Centro de custo não encontrado nos cadastros.");
+    if (bankRaw && !contaBancaria)
+      errors.push("Conta bancária não encontrada nos cadastros.");
+    if ([previsto, recebido, saida].some((value) => !Number.isFinite(value)))
+      errors.push("Há um valor monetário inválido.");
+    if ([previsto, recebido, saida].some((value) => value < 0))
+      errors.push("Valores não podem ser negativos.");
+    if (tipo === "receita" && !(previsto > 0 || recebido > 0))
+      errors.push("Receita precisa ter valor em A receber ou Recebido.");
+    if (tipo === "entrada_por_fora" && !(recebido > 0))
+      errors.push("Entrada por fora precisa ter valor em Recebido.");
+    if (tipo === "saida" && !(saida > 0))
+      errors.push("Saída precisa ter valor na coluna Saída.");
+    if (tipo !== "saida" && recebido > 0 && !dataRecebida)
+      errors.push("Informe a Data recebida para valores já recebidos.");
+    const safePrevisto =
+      tipo === "receita" && Number.isFinite(previsto) ? previsto : 0;
+    const safeRecebido =
+      tipo !== "saida" && Number.isFinite(recebido) ? recebido : 0;
+    const safeSaida = tipo === "saida" && Number.isFinite(saida) ? saida : 0;
+    const recebimentos =
+      safeRecebido > 0 && dataRecebida
+        ? [
+            {
+              id: crypto.randomUUID(),
+              data: dataRecebida,
+              valor: safeRecebido,
+              actor: MB.nome || "",
+              at: new Date().toISOString(),
+            },
+          ]
+        : [];
+    return {
+      rowNumber,
+      errors,
+      record: {
+        id: crypto.randomUUID(),
+        tipoLancamento: tipo || "receita",
+        parceiro,
+        centro,
+        data,
+        dataRecebida: tipo === "saida" ? "" : dataRecebida,
+        empresaDepositante:
+          tipo === "saida" ? "" : caps(normalized.empresaDepositante),
+        contaBancaria,
+        demanda: "",
+        sub,
+        previsto: safePrevisto,
+        recebido: safeRecebido,
+        saida: safeSaida,
+        recebimentos,
+        observacao: caps(normalized.observacao),
+        anexos: [],
+        origem: "Importação em massa",
+        criadoPor: MB.nome || "",
+        criadoPorId: MB.userId || "",
+        criadoEm: new Date().toISOString(),
+      },
+    };
+  }
+  function validateImportDuplicates(rows) {
+    rows.forEach((row, index) => {
+      if (row.errors.length) return;
+      const existing = findExistingDuplicate(row.record, null);
+      if (existing)
+        row.errors.push(
+          `Possível duplicidade com lançamento existente de ${dateBR(existing.match.data)}.`,
+        );
+      const prior = rows
+        .slice(0, index)
+        .find(
+          (other) =>
+            !other.errors.length && dupSameCore(row.record, other.record),
+        );
+      if (prior)
+        row.errors.push(`Possível duplicidade com a linha ${prior.rowNumber}.`);
+    });
+  }
+  function importOptionsHTML() {
+    const group = (title, values) =>
+      `<div class="import-option-group"><b>${esc(title)}</b><div class="import-option-list">${
+        values.length
+          ? values.map((value) => `<span>${esc(value)}</span>`).join("")
+          : "<span>Nenhuma opção cadastrada</span>"
+      }</div></div>`;
+    return (
+      group("Tipos", ["receita", "entrada_por_fora", "saida"]) +
+      group("Empresas", subdivisions) +
+      group("Centros de custo", COST_CODES) +
+      group("Contas bancárias", db.banks || [])
+    );
+  }
+  function drawImportPage() {
+    const options = $("#import-current-options");
+    if (options) options.innerHTML = importOptionsHTML();
+  }
+  function downloadImportTemplate() {
+    if (!window.XLSX) {
+      toast("Não foi possível carregar o gerador de planilhas.");
+      return;
+    }
+    const wb = XLSX.utils.book_new();
+    const launchSheet = XLSX.utils.aoa_to_sheet([importHeaders]);
+    launchSheet["!cols"] = importHeaders.map((header) => ({
+      wch: Math.max(16, header.length + 3),
+    }));
+    XLSX.utils.book_append_sheet(wb, launchSheet, "Lançamentos");
+    const examples = XLSX.utils.aoa_to_sheet([
+      importHeaders,
+      [
+        "receita",
+        subdivisions[0] || "EMPRESA",
+        "CONTRATO MENSAL",
+        COST_CODES[0] || "",
+        "01/11/2026",
+        "05/11/2026",
+        "CLIENTE EXEMPLO",
+        (db.banks || [])[0] || "",
+        5000,
+        5000,
+        "",
+        "EXEMPLO DE RECEITA",
+      ],
+      [
+        "entrada_por_fora",
+        subdivisions[0] || "EMPRESA",
+        "CRÉDITO EXTRA",
+        "",
+        "02/11/2026",
+        "02/11/2026",
+        "",
+        (db.banks || [])[0] || "",
+        "",
+        350,
+        "",
+        "EXEMPLO DE ENTRADA",
+      ],
+      [
+        "saida",
+        subdivisions[0] || "EMPRESA",
+        "PAGAMENTO DE FORNECEDOR",
+        COST_CODES[0] || "",
+        "03/11/2026",
+        "",
+        "",
+        (db.banks || [])[0] || "",
+        "",
+        "",
+        1250.5,
+        "EXEMPLO DE SAÍDA",
+      ],
+    ]);
+    examples["!cols"] = launchSheet["!cols"];
+    XLSX.utils.book_append_sheet(wb, examples, "Exemplos");
+    const instructions = XLSX.utils.aoa_to_sheet([
+      ["COMO PREENCHER A PLANILHA"],
+      [
+        "1",
+        "Preencha somente a aba Lançamentos. Não altere os títulos das colunas.",
+      ],
+      [
+        "2",
+        "Você não precisa preencher todos os cabeçalhos. Em todas as linhas, preencha apenas Tipo de lançamento, Empresa, Descrição e Data, além dos campos exigidos pelo tipo.",
+      ],
+      ["3", "Use uma linha por lançamento e datas no formato DD/MM/AAAA."],
+      [
+        "receita",
+        "Receita: preencha A receber; se já recebeu, informe Recebido e Data recebida.",
+      ],
+      [
+        "entrada_por_fora",
+        "Entrada por fora: preencha Recebido e Data recebida. Deixe A receber e Saída vazios.",
+      ],
+      [
+        "saida",
+        "Saída: preencha a coluna Saída. Deixe A receber, Recebido e Data recebida vazios.",
+      ],
+      ["4", "Empresa deve ser copiada da aba Opções."],
+      [
+        "5",
+        "Centro de custo e Conta bancária são opcionais, mas devem existir na aba Opções.",
+      ],
+      [
+        "6",
+        "Não cole comprovantes na planilha; eles podem ser anexados depois no lançamento.",
+      ],
+      ["7", "A aba Exemplos é apenas para consulta e não será importada."],
+    ]);
+    instructions["!cols"] = [{ wch: 8 }, { wch: 95 }];
+    XLSX.utils.book_append_sheet(wb, instructions, "Instruções");
+    const max = Math.max(
+      subdivisions.length,
+      COST_CODES.length,
+      (db.banks || []).length,
+      3,
+    );
+    const optionRows = [
+      [
+        "Tipos de lançamento",
+        "Empresas",
+        "Centros de custo",
+        "Contas bancárias",
+      ],
+    ];
+    const types = ["receita", "entrada_por_fora", "saida"];
+    for (let index = 0; index < max; index++)
+      optionRows.push([
+        types[index] || "",
+        subdivisions[index] || "",
+        COST_CODES[index] || "",
+        (db.banks || [])[index] || "",
+      ]);
+    const options = XLSX.utils.aoa_to_sheet(optionRows);
+    options["!cols"] = [{ wch: 24 }, { wch: 28 }, { wch: 24 }, { wch: 32 }];
+    XLSX.utils.book_append_sheet(wb, options, "Opções");
+    XLSX.writeFile(wb, `modelo-importacao-assessoria-mb-${todayISO()}.xlsx`);
+    toast("Planilha modelo baixada");
+  }
+  async function readImportFile(file) {
+    if (!file || !window.XLSX)
+      throw new Error("Leitor de planilhas indisponível.");
+    const bytes = await file.arrayBuffer();
+    const workbook = XLSX.read(bytes, { type: "array", cellDates: true });
+    const sheetName =
+      workbook.SheetNames.find((name) => importKey(name) === "lancamentos") ||
+      workbook.SheetNames[0];
+    if (!sheetName) throw new Error("A planilha não possui nenhuma aba.");
+    const rawRows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], {
+      defval: "",
+      raw: true,
+    });
+    if (!rawRows.length) throw new Error("A aba Lançamentos está vazia.");
+    const knownHeaders = Object.keys(rawRows[0] || {}).filter(
+      (header) => importHeaderAliases[importKey(header)],
+    );
+    if (!knownHeaders.length)
+      throw new Error("Os títulos das colunas não correspondem ao modelo.");
+    const rows = rawRows
+      .map((source, index) => importRowToRecord(source, index + 2))
+      .filter(Boolean);
+    if (!rows.length)
+      throw new Error("Nenhum lançamento preenchido foi encontrado.");
+    validateImportDuplicates(rows);
+    importState = {
+      fileName: file.name,
+      rows,
+      ready: rows.every((row) => !row.errors.length),
+    };
+    renderImportPreview(file);
+  }
+  function renderImportPreview(file) {
+    const rows = importState.rows;
+    const errors = rows.filter((row) => row.errors.length).length;
+    const valid = rows.length - errors;
+    const total = rows.reduce((sum, row) => sum + dupValor(row.record), 0);
+    $("#import-file-summary").innerHTML =
+      `<div class="import-file-chip">${icon("file")}<div><b>${esc(importState.fileName)}</b><small>${
+        file
+          ? `${(file.size / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} KB · `
+          : ""
+      }${rows.length} linha(s) encontrada(s)</small></div></div>`;
+    $("#import-preview-subtitle").textContent = errors
+      ? "Corrija os erros indicados na planilha e envie o arquivo novamente."
+      : "Tudo certo. Revise os dados antes de confirmar a gravação.";
+    $("#import-result-cards").innerHTML =
+      `<div class="import-result-card"><small>Linhas lidas</small><strong>${rows.length}</strong></div>` +
+      `<div class="import-result-card ok"><small>Prontas para importar</small><strong>${valid}</strong></div>` +
+      `<div class="import-result-card ${errors ? "error" : ""}"><small>Linhas com erro</small><strong>${errors}</strong></div>`;
+    $("#import-preview-table").innerHTML =
+      `<table class="import-table"><thead><tr><th>Linha</th><th>Tipo</th><th>Data</th><th>Empresa</th><th>Descrição</th><th>Valor</th><th>Validação</th></tr></thead><tbody>${rows
+        .map((row) => {
+          const rec = row.record;
+          return `<tr class="${row.errors.length ? "has-error" : ""}"><td>${row.rowNumber}</td><td>${esc(finTipo(rec))}</td><td>${rec.data ? dateBR(rec.data) : "—"}</td><td>${esc(rec.sub || "—")}</td><td><b>${esc(rec.parceiro || "—")}</b>${rec.centro ? `<div class="muted">${esc(rec.centro)}</div>` : ""}</td><td class="amount">${fmt(dupValor(rec))}</td><td class="import-errors">${row.errors.length ? row.errors.map((error) => `<span>${esc(error)}</span>`).join("") : '<span class="import-empty-error">Pronto para importar</span>'}</td></tr>`;
+        })
+        .join("")}</tbody></table>`;
+    $("#import-preview").hidden = false;
+    $("#import-confirm").disabled = !importState.ready;
+    $("#import-confirm").innerHTML =
+      `${icon("check")}Importar ${rows.length} lançamento(s) · ${fmt(total)}`;
+    $("#import-preview").scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }
+  function clearImportFile() {
+    importState = { fileName: "", rows: [], ready: false };
+    const input = $("#import-file");
+    if (input) input.value = "";
+    if ($("#import-file-summary")) $("#import-file-summary").innerHTML = "";
+    if ($("#import-preview")) $("#import-preview").hidden = true;
+  }
+  function confirmImportRows() {
+    if (!importState.ready || !importState.rows.length) return;
+    const rows = importState.rows;
+    const total = rows.reduce((sum, row) => sum + dupValor(row.record), 0);
+    if (
+      !confirm(
+        `Importar ${rows.length} lançamento(s), no total de ${fmt(total)}?`,
+      )
+    )
+      return;
+    const now = new Date().toISOString();
+    rows.forEach((row) => {
+      row.record.origem = `Importação em massa: ${importState.fileName}`;
+      row.record.criadoEm = now;
+      db.finance.push(row.record);
+      markMutation("financeUpserts", row.record.id);
+    });
+    audit(
+      "Lançamentos importados",
+      `${rows.length} registro(s) · ${importState.fileName} · ${fmt(total)}`,
+    );
+    save();
+    clearImportFile();
+    state.finPage = 1;
+    goto("financeiro");
+    toast(`${rows.length} lançamento(s) importado(s). Salvando na nuvem…`);
+  }
+  function wireImportPage() {
+    const input = $("#import-file");
+    const dropzone = $("#import-dropzone");
+    if (!input || !dropzone) return;
+    const process = async (file) => {
+      clearImportFile();
+      if (!file) return;
+      try {
+        await readImportFile(file);
+      } catch (error) {
+        toast(error?.message || "Não foi possível ler esta planilha.");
+      }
+    };
+    input.addEventListener("change", () => process(input.files?.[0]));
+    ["dragenter", "dragover"].forEach((name) =>
+      dropzone.addEventListener(name, (event) => {
+        event.preventDefault();
+        dropzone.classList.add("dragging");
+      }),
+    );
+    ["dragleave", "drop"].forEach((name) =>
+      dropzone.addEventListener(name, (event) => {
+        event.preventDefault();
+        dropzone.classList.remove("dragging");
+      }),
+    );
+    dropzone.addEventListener("drop", (event) =>
+      process(event.dataTransfer?.files?.[0]),
+    );
+    $("#import-template-download").onclick = downloadImportTemplate;
+    $("#import-clear").onclick = clearImportFile;
+    $("#import-confirm").onclick = confirmImportRows;
+  }
   function companyPicker(where) {
     $(where).innerHTML =
       `<div class="ctx-companies" aria-label="Empresa"><button type="button" class="co ${!state.empresa ? "selected" : ""}" data-select-company="">Todas as Empresas</button>${subdivisions.map((n) => `<button type="button" class="co ${state.empresa === n ? "selected" : ""}" data-select-company="${esc(n)}">${esc(n)}</button>`).join("")}</div>`;
@@ -3478,6 +3955,8 @@
     } else if (page === "financeiro") {
       companyPicker("#company-picker-financeiro");
       costChart(financeFiltered());
+    } else if (page === "importar") {
+      drawImportPage();
       drawFinance();
     } else if (page === "empresas") {
       drawEmpresas();
@@ -4494,6 +4973,7 @@
     }
   };
   $$("[data-page]").forEach((b) => (b.onclick = () => goto(b.dataset.page)));
+  wireImportPage();
   document.addEventListener("click", (e) => {
     const del = e.target.closest("[data-remove-attachment]");
     if (del) {
