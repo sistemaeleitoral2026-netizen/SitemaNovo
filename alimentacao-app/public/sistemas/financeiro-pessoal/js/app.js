@@ -362,12 +362,15 @@
   const lastCheck = () => state.snapshots.slice().sort((a, b) => stamp(b).localeCompare(stamp(a)))[0];
 
   function months() {
-    const withEntries = [...new Set(state.txs.map(x => ym(x.date)).filter(Boolean))]
-      .sort()
-      .reverse();
+    const set = new Set(state.txs.map(x => ym(x.date)).filter(Boolean));
+    const now = currentMonth();
+    // O mês atual também precisa aparecer quando há pagamentos, cobranças ou
+    // documentos programados nele, mesmo antes de virarem lançamentos concluídos.
+    if (state.tasks.some(t => !t.archived && occursIn(t, now))) set.add(now);
     // O seletor mostra competências reais, sem criar vários meses futuros
-    // apenas por causa de programações recorrentes. Sem lançamentos, mantém o mês atual.
-    return withEntries.length ? withEntries : [currentMonth()];
+    // apenas por causa de programações recorrentes. Sem dados, mantém o mês atual.
+    if (!set.size) set.add(now);
+    return [...set].sort().reverse();
   }
 
   /* ---------- Componentes ---------- */
