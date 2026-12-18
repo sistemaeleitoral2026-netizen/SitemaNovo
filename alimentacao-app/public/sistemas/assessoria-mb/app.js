@@ -1780,7 +1780,7 @@
     } else {
       a += `<button type="button" class="td-act" data-td-open="${id}">${icon("eye")}Detalhes</button>`;
     }
-    if (MB.canCreateTasks)
+    if (MB.canEditTasks)
       a += `<button type="button" class="td-act" data-edit-task="${id}">${icon("edit")}Editar</button>`;
     else if (MB.editor || canWorkTask(t))
       a += `<button type="button" class="td-act" data-td-anexar="${id}">${icon("upload")}Anexar</button>`;
@@ -1999,7 +1999,7 @@
       acts += fin
         ? `<button type="button" class="btn primary" data-realizar-task="${id}">${icon("check")}Realizar</button>`
         : `<button type="button" class="btn primary" data-conclude-task="${id}">${icon("check")}Concluir</button>`;
-    if (MB.canCreateTasks)
+    if (MB.canEditTasks)
       acts += `<button type="button" class="btn" data-edit-task="${id}">${icon("edit")}Editar</button>`;
     const metaCell = (ico, label, value) =>
       `<div class="td-mcell"><span class="td-mico">${icon(ico)}</span><div><small>${label}</small><b>${value}</b></div></div>`;
@@ -8492,6 +8492,7 @@
     admin: false,
     editor: false,
     canCreateTasks: false,
+    canEditTasks: false,
     userId: "",
     embed: window.parent !== window,
   };
@@ -8516,9 +8517,9 @@
     $("#um-links").innerHTML = trocar;
     $("#um-links").hidden = !trocar;
     $("#um-sair").hidden = !MB.embed;
-    // Criar/editar tarefa e ver todas as demandas: admin ou administrativo.
-    // Quem não cria só executa a própria (responsável). Excluir e aprovações
-    // de relatório continuam só para admin.
+    // Qualquer pessoa com acesso pode criar tarefa e ver as demandas.
+    // Editar tarefas existentes continua restrito a admin/administrativo;
+    // excluir e aprovar relatórios continua restrito a admin.
     $$('[data-open="task"]').forEach((el) => (el.hidden = !MB.canCreateTasks));
     $$("[data-td-models]").forEach((el) => (el.hidden = !MB.admin));
     $$('[data-page="demandas"]').forEach(
@@ -8541,6 +8542,7 @@
       MB.admin = !!d.admin;
       MB.editor = !!d.editor || MB.admin;
       MB.canCreateTasks = !!d.canCreateTasks || MB.admin;
+      MB.canEditTasks = !!d.canEditTasks || MB.admin;
       MB.userId = String(d.userId || MB.userId || "");
       drawUser();
       if (page === "sem-data-recebida") drawCorrections();

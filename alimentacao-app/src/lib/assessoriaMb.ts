@@ -990,14 +990,14 @@ export async function salvarEstadoAssessoria(
             const existingRows = rows.filter((row) => existingTaskIds.has(row.id) && taskChanged(row))
             const newRows = rows.filter((row) => !existingTaskIds.has(row.id))
 
-            // Só admin do painel ou cargo administrativo criam tarefa.
+            // Toda pessoa com acesso à Assessoria MB pode criar tarefa.
             // Ao anexar arquivos, uma tarefa antiga no navegador podia não
             // aparecer na consulta e ser confundida com nova — o INSERT era
             // recusado pela RLS e derrubava a tela. Sem permissão, falha com
             // orientação clara sem tentar burlar.
             if (newRows.length && !opts.canCreateTasks) {
               throw new Error(
-                'A tarefa não foi encontrada no banco. Atualize a página e abra novamente a tarefa criada pelo administrador ou pelo administrativo antes de anexar os arquivos.',
+                'A tarefa não foi encontrada no banco. Atualize a página e abra novamente a tarefa antes de anexar os arquivos.',
               )
             }
 

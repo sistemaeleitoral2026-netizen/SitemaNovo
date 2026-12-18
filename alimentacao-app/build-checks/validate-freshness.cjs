@@ -84,7 +84,7 @@ const assessoriaBridge = read('src/lib/assessoriaMb.ts')
 requireMatch(
   assessoriaBridge,
   /newRows\.length\s*&&\s*!opts\.canCreateTasks/,
-  'Editor da Assessoria MB não pode tentar criar tarefa ao anexar arquivos',
+  'Assessoria MB deve distinguir uma tarefa nova de uma tarefa existente ao anexar arquivos',
 )
 const assessoriaPage = read('src/pages/assessoria/AssessoriaMbPage.tsx')
 if (/setErroSync\(msg\)/.test(assessoriaPage)) {

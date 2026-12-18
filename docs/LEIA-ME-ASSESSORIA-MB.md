@@ -14,6 +14,10 @@ cadastrado em `/admin`, adicionam tarefa recorrente e corrigem a policy de
 UPDATE/DELETE que faltava em `mb_auditoria` (causava erro de RLS ao salvar
 qualquer coisa a partir do 2º salvamento, pra qualquer usuário).
 
+Depois das migrations de tarefas, rode também
+`20261218_assessoria_mb_tarefas_todos_usuarios.sql`, que permite a qualquer
+pessoa com acesso à Assessoria MB criar tarefas.
+
 ## Como aplicar
 
 1. Abra o **SQL Editor** do projeto Nerites no Supabase.
@@ -45,8 +49,10 @@ Arquivos: Storage bucket **`mb-comprovantes`** (privado).
 **admin**/**diretoria** do Nerites (como sempre foi) **ou** quem tem acesso extra cadastrado em
 `/admin` (`profiles.acessos_externos->>'assessoria-mb'`) — `can_access_assessoria_mb()`.
 
-Nível **"editor"** lê/cria/edita tarefas, lançamentos e anexos; pode **excluir o que ele
-mesmo lançou** (`created_by = auth.uid()`). Excluir registro de outro e mexer em
+Qualquer pessoa com acesso ao painel pode **criar tarefas**. Editar tarefas
+existentes continua permitido a admin/administrativo; o responsável pode executar
+e concluir a própria tarefa. Nível **"editor"** lê e grava lançamentos e anexos e
+pode **excluir o que ele mesmo lançou** (`created_by = auth.uid()`). Excluir registro de outro e mexer em
 Configurações (bancos/centros/empresas/modelos/equipe) é só nível **"admin"**
 (`can_delete_assessoria_mb()` no banco; no painel, clicar em "Editar"/"Adicionar" das
 Configurações com `MB.admin` falso só mostra um aviso, sem entrar no modo de edição).

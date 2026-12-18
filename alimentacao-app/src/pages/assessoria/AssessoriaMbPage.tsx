@@ -40,8 +40,10 @@ export function AssessoriaMbPage() {
   // Configurações nunca teve essa trava antes) ou acesso "admin" cadastrado em /admin.
   const admin = hasRole(profile, ['admin', 'diretoria']) || isAdminNoSiteExterno(profile, 'assessoria-mb')
   const editor = admin || nivelAssessoria === 'editor'
-  // Lançar/criar tarefa: admin do painel ou cargo administrativo do Nerites.
-  const canCreateTasks = admin || hasRole(profile, 'administrativo')
+  // Qualquer pessoa que tenha acesso ao painel pode cadastrar uma tarefa.
+  // Editar tarefas existentes continua restrito a admin/administrativo.
+  const canCreateTasks = podeEditar
+  const canEditTasks = admin || hasRole(profile, 'administrativo')
   const nome = profile?.nome || 'Usuário'
   const userId = profile?.id || ''
   const persistindo = useRef(false)
@@ -51,7 +53,7 @@ export function AssessoriaMbPage() {
   }
 
   function enviarUsuario() {
-    postar({ type: 'mb-user', nome, admin, editor, canCreateTasks, userId })
+    postar({ type: 'mb-user', nome, admin, editor, canCreateTasks, canEditTasks, userId })
   }
 
   async function hidratar() {
@@ -172,7 +174,7 @@ export function AssessoriaMbPage() {
     enviarUsuario()
     return () => window.removeEventListener('message', aoMensagem)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [admin, editor, nome, navigate, signOut, podeEditar, userId])
+  }, [admin, editor, nome, navigate, signOut, podeEditar, canCreateTasks, canEditTasks, userId])
 
   useEffect(() => {
     if (!pronto || !podeEditar || !userId) return
@@ -200,7 +202,7 @@ export function AssessoriaMbPage() {
     // As funções usam os mesmos valores listados abaixo; incluí-las faria o
     // efeito reiniciar a cada renderização.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pronto, podeEditar, userId, nome, admin, editor])
+  }, [pronto, podeEditar, userId, nome, admin, editor, canCreateTasks])
 
   return (
     <div className="mr-demo">
