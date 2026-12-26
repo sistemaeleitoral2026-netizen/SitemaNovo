@@ -272,7 +272,7 @@ export function FinanceiroPessoalPage() {
   }, [pronto])
 
   return (
-    <div className={`mr-demo${crescer ? ' is-grow' : ''}`}>
+    <div className={`mr-demo mr-demo--fp${crescer ? ' is-grow' : ''}`}>
       <div className="mr-demo-stage">
         {!pronto ? (
           <div className="mr-demo-loading" aria-live="polite">

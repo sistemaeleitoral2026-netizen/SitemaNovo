@@ -4295,6 +4295,12 @@ button.fichas-count.equipe-drill-count.zero:hover {
 .mr-demo.is-grow { height: auto; min-height: 100vh; min-height: 100dvh; }
 .mr-demo.is-grow .mr-demo-stage { flex: none; }
 .mr-demo.is-grow .mr-demo-frame { min-height: 100vh; min-height: 100dvh; }
+/* Financeiro Pessoal no celular: a tela fica presa às quatro bordas (sem faixa em branco) e o
+   iframe não pode ser alargado pelo conteúdo (Safari do iPhone) */
+@media (max-width: 760px) {
+  .mr-demo.mr-demo--fp { position: fixed; inset: 0; height: auto; min-height: 0; overflow: hidden; background: #0b1b3a; }
+  .mr-demo--fp .mr-demo-frame { width: 1px; min-width: 100%; min-height: 0; }
+}
 .mr-demo-actions button.is-on {
   color: #182437;
 }

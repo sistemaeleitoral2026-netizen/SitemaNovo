@@ -277,3 +277,13 @@ html.fp-doc #view-tasks table.sheet .sheet-title { min-width: 190px; overflow-wr
   html.fp-ov .ovx-next-table th:first-child { width: 82px; }
   html.fp-ov .ovx-next-table th { font-size: 9px; overflow-wrap: normal; text-transform: none; }
 }
+
+/* menu completo do celular em duas colunas */
+@media (max-width: 760px) {
+  .fx-more-sheet:not([hidden]) { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+  .fx-more-sheet > .fx-sheet-head, .fx-more-sheet > .fx-more-sep, .fx-more-sheet > .fx-more-user { grid-column: 1 / -1; }
+  .fx-more-sheet > button:not(.fx-sheet-x) { min-width: 0; gap: 10px; font-size: 14px; }
+  .fx-more-sheet > button .i { flex: none; }
+  /* nada pode alargar a página, senão o celular reduz o zoom e sobra faixa em branco */
+  html, body { overflow-x: clip; max-width: 100%; }
+}

@@ -20,7 +20,7 @@
 <link rel="stylesheet" href="css/relatorios.css?v=2">
 <link rel="stylesheet" href="css/planilha.css?v=9">
 <link rel="stylesheet" href="css/visao-geral.css?v=4">
-<link rel="stylesheet" href="css/pagamentos-premium.css?v=7">
+<link rel="stylesheet" href="css/pagamentos-premium.css?v=8">
 <link rel="stylesheet" href="css/popups.css?v=2">
 </head>
 <body>
@@ -593,7 +593,12 @@
 </nav>
 <div class="fx-sheet-backdrop" id="moreSheetBg" hidden></div>
 <div class="fx-more-sheet" id="moreSheet" role="dialog" aria-label="Mais opções" hidden>
-  <div class="fx-sheet-head"><strong>Mais</strong><button type="button" class="fx-sheet-x" data-more-close aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="fx-sheet-head"><strong>Menu</strong><button type="button" class="fx-sheet-x" data-more-close aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <button type="button" data-view="overview"><svg class="i"><use href="#i-ph-house"/></svg>Visão geral</button>
+  <button type="button" data-view="transactions"><svg class="i"><use href="#i-ph-arrows-left-right"/></svg>Movimentações</button>
+  <button type="button" data-view="pagamentos"><svg class="i"><use href="#i-ph-credit-card"/></svg>Pagamentos</button>
+  <button type="button" data-view="cobrancas"><svg class="i"><use href="#i-ph-currency-circle-dollar"/></svg>Cobranças</button>
+  <button type="button" data-view="documentacao"><svg class="i"><use href="#i-ph-file-text"/></svg>Documentação</button>
   <button type="button" data-view="accounts"><svg class="i"><use href="#i-ph-bank"/></svg>Contas</button>
   <button type="button" data-view="investments"><svg class="i"><use href="#i-ph-chart-bar"/></svg>Investimentos</button>
   <button type="button" data-view="reports"><svg class="i"><use href="#i-ph-presentation-chart"/></svg>Relatórios</button>
@@ -892,6 +897,6 @@
 <datalist id="payeeList"></datalist>
 
 <script src="js/comprovantes.js"></script>
-<script src="js/app.js?v=91"></script>
+<script src="js/app.js?v=92"></script>
 </body>
 </html>
