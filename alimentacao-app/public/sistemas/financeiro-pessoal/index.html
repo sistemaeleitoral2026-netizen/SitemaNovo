@@ -14,10 +14,10 @@
 <link rel="stylesheet" href="css/tema.css">
 <link rel="stylesheet" href="css/contas.css">
 <link rel="stylesheet" href="css/pagamentos.css">
-<link rel="stylesheet" href="css/visao.css">
+<link rel="stylesheet" href="css/visao.css?v=5">
 <link rel="stylesheet" href="css/investimentos.css">
 <link rel="stylesheet" href="css/relatorios.css?v=2">
-<link rel="stylesheet" href="css/planilha.css?v=3">
+<link rel="stylesheet" href="css/planilha.css?v=9">
 </head>
 <body>
 <a class="skip-link" href="#mainContent">Ir para o conteúdo</a>
@@ -165,6 +165,7 @@
 
       <!-- ============ VISÃO GERAL ============ -->
       <section class="view active" id="view-overview">
+        <div class="block fx-card fp-contas-mes" id="ovContas" aria-label="Contas do mês"></div>
         <div class="fx-kpis fx-mkpis" id="ovKpisM" aria-label="Resumo do mês"></div>
         <div class="fx-months" id="ovMonths"></div>
         <div class="fx-stats" id="ovStats"></div>
@@ -294,6 +295,7 @@
               <button type="button" class="fx-btn-ghost fx-filter-btn" id="movFilterBtn" aria-expanded="false" aria-controls="movFilters"><svg class="i"><use href="#i-funnel"/></svg>Filtros<span class="fx-filter-n" id="movFilterN" hidden></span></button>
             </div>
           </div>
+          <div class="fp-chips" id="movChips" role="group" aria-label="Filtrar por situação"></div>
           <div class="fx-sheet-backdrop" id="movSheetBg" hidden></div>
           <div class="fx-filters fx-filters-mov" id="movFilters">
             <div class="fx-sheet-head"><strong>Filtros</strong><button type="button" class="fx-sheet-x" id="movSheetClose" aria-label="Fechar filtros"><svg class="i"><use href="#i-x"/></svg></button></div>
@@ -319,8 +321,14 @@
             <label class="fx-field"><span>Situação</span>
               <select class="select" id="fStatus" aria-label="Situação do lançamento">
                 <option value="all">Todas</option>
-                <option value="received">Recebido</option>
+                <option value="done">Pago e recebido</option>
                 <option value="paid">Pago</option>
+                <option value="received">Recebido</option>
+                <option value="open">Pendentes (tudo)</option>
+                <option value="topay">Falta pagar (atrasados + a vencer)</option>
+                <option value="upcoming">A vencer</option>
+                <option value="toget">A receber</option>
+                <option value="late">Atrasados</option>
               </select>
             </label>
             <div class="fx-tool-actions">
@@ -509,6 +517,7 @@
                     <label class="rp-check"><input type="checkbox" value="movimentos" checked><span>Movimentações realizadas</span></label>
                     <label class="rp-check"><input type="checkbox" value="pendentes" checked><span>Pendentes (a pagar / a receber)</span></label>
                     <label class="rp-check"><input type="checkbox" value="comprovantes" checked><span>Comprovantes anexados</span></label>
+                    <label class="rp-check"><input type="checkbox" value="bancarios" checked><span>Dados bancários dos recebedores</span></label>
                   </div>
                 </div>
                 <button type="button" class="btn btn-primary rp-update" id="rpAtualizar"><svg class="i i-sm"><use href="#i-repeat"/></svg>Gerar / Atualizar Pré-visualização</button>
@@ -753,6 +762,19 @@
       <div class="field" data-tk-kind="pagamento"><label for="tkAmount">Valor previsto (R$)</label><input class="input num money" id="tkAmount" type="text" inputmode="numeric" autocomplete="off" data-money placeholder="0,00"></div>
       <div class="field field-check" data-tk-kind="pagamento"><label class="check"><input type="checkbox" id="tkVaries"> Valor varia todo mês</label></div>
 
+      <div class="field full" data-tk-kind="pagamento">
+        <label class="check"><input type="checkbox" id="tkHasBank" aria-controls="tkBankFields"> Informar dados bancários de quem vai receber</label>
+        <div class="fp-bank-grid" id="tkBankFields" hidden>
+          <div class="field full"><label for="tkPix">Chave Pix</label><input class="input" id="tkPix" maxlength="120" autocomplete="off" placeholder="CPF, CNPJ, celular, e-mail ou chave aleatória"></div>
+          <div class="field"><label for="tkBankName">Banco</label><input class="input" id="tkBankName" maxlength="40" autocomplete="off" placeholder="Ex.: Caixa, Nubank"></div>
+          <div class="field"><label for="tkAccountType">Tipo de conta</label><select class="select" id="tkAccountType"><option value="">Não informar</option><option>Corrente</option><option>Poupança</option><option>Pagamento</option></select></div>
+          <div class="field"><label for="tkAgency">Agência</label><input class="input" id="tkAgency" maxlength="12" autocomplete="off" inputmode="numeric"></div>
+          <div class="field"><label for="tkAccountNo">Conta</label><input class="input" id="tkAccountNo" maxlength="20" autocomplete="off" inputmode="numeric" placeholder="Com o dígito"></div>
+          <div class="field"><label for="tkHolder">Titular</label><input class="input" id="tkHolder" maxlength="60" autocomplete="off"></div>
+          <div class="field"><label for="tkHolderDoc">CPF/CNPJ do titular</label><input class="input" id="tkHolderDoc" maxlength="20" autocomplete="off"></div>
+        </div>
+      </div>
+
       <!-- Documentação -->
       <div class="field" data-tk-kind="documentacao"><label for="tkDocCreated">Data do cadastro</label><input class="input" id="tkDocCreated" type="date" readonly tabindex="-1" title="Preenchida automaticamente"></div>
       <div class="field full" data-tk-kind="documentacao" id="tkKeepDoc" hidden data-removed="0">
@@ -866,6 +888,6 @@
 <datalist id="payeeList"></datalist>
 
 <script src="js/comprovantes.js"></script>
-<script src="js/app.js?v=80"></script>
+<script src="js/app.js?v=84"></script>
 </body>
 </html>

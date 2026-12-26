@@ -37,7 +37,7 @@ export type FpRelModelo = {
   emissor: string
   geradoEm: string
   filtros: { origem: string; origemLabel: string; categoria: string; conta: string; situacao: string; situacaoLabel: string }
-  secoes: Record<'resumo' | 'pagamentos' | 'cobrancas' | 'categorias' | 'contas' | 'movimentos' | 'pendPag' | 'pendCob' | 'comprovantes', boolean>
+  secoes: Record<'resumo' | 'pagamentos' | 'cobrancas' | 'categorias' | 'contas' | 'movimentos' | 'pendPag' | 'pendCob' | 'comprovantes' | 'dadosBancarios', boolean>
   receitas: number
   despesas: number
   saldo:
@@ -48,6 +48,7 @@ export type FpRelModelo = {
   categorias: { nome: string; receitas: number; despesas: number }[]
   contas: { nome: string; entradas: number; saidas: number }[]
   movimentos: FpRelMovimento[]
+  dadosBancarios?: { compromisso: string; recebedor: string; dados: string }[]
   pendPag: FpRelPendente[]
   pendCob: FpRelPendente[]
   temTransferencia: boolean
@@ -724,6 +725,17 @@ function desenharConteudo(doc: Doc, ctx: Ctx, paginaDe: Map<string, string> | nu
       foot: foot.length ? foot : undefined,
       columnStyles: { 0: { cellWidth: 6 }, 1: { cellWidth: 26 }, 3: { cellWidth: 19 }, 4: { cellWidth: 24 }, 5: { cellWidth: 22 }, 6: { cellWidth: 18 } },
       ...(lista.length ? selos(doc, 6) : {}),
+    })
+  }
+
+  /* Dados bancários de quem recebe */
+  if (s.dadosBancarios && m.dadosBancarios?.length) {
+    y = secao(doc, y, 'Dados Bancários dos Recebedores', 30)
+    y = tabela(doc, {
+      startY: y,
+      head: [['Pagamento', 'Quem recebe', 'Dados para pagamento']],
+      body: m.dadosBancarios.map((d) => [d.compromisso, d.recebedor || '—', d.dados]),
+      columnStyles: { 0: { cellWidth: 45 }, 1: { cellWidth: 40 } },
     })
   }
 

@@ -292,7 +292,7 @@
     category: x => String(x.category || 'Outros'),
     account: x => String(accName(x.account)),
     origin: x => txOrigin(x),
-    status: x => (x.kind === 'income' ? 'Recebido' : 'Pago'),
+    status: x => txSituation(x),
     value: x => value(x),
   };
   let taskSort = { key: null, dir: 1 };
@@ -367,6 +367,8 @@
     // O mês atual também precisa aparecer quando há pagamentos, cobranças ou
     // documentos programados nele, mesmo antes de virarem lançamentos concluídos.
     if (state.tasks.some(t => !t.archived && occursIn(t, now))) set.add(now);
+    // Mês passado com conta sem baixa continua selecionável (para ver o que faltou pagar).
+    overdueBefore(now).forEach(o => set.add(o.period.slice(0, 7)));
     // O seletor mostra competências reais, sem criar vários meses futuros
     // apenas por causa de programações recorrentes. Sem dados, mantém o mês atual.
     if (!set.size) set.add(now);
@@ -457,12 +459,17 @@
   window.addEventListener('resize', () => { clearTimeout(fxFitTimer); fxFitTimer = setTimeout(() => fxFitText(), 120); });
 
   /** Quatro indicadores do mês: lançamentos, receitas, despesas e resultado. */
-  function fxKpis(list, allPeriods = false) {
+  function fxKpis(list, allPeriods = false, pend = null) {
     const inc = sum(list, 'income'), exp = sum(list, 'expense'), res = inc - exp;
     const nIn = list.filter(x => x.kind === 'income').length, nOut = list.length - nIn;
     const periodLabel = allPeriods ? 'no período' : 'no mês';
+    // No extrato o primeiro cartão é o que ainda falta pagar; na visão geral, a contagem.
+    const toPay = (pend || []).filter(x => x.kind === 'expense');
+    const first = pend
+      ? `<div class="block fx-kpi is-amber"><span class="fx-kpi-ico">${icon('arrow-left-right')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Falta pagar</span><strong class="num">${money(sum(toPay, 'expense'))}</strong><small>${toPay.length} conta${toPay.length === 1 ? '' : 's'} sem baixa</small></div></div>`
+      : `<div class="block fx-kpi is-blue"><span class="fx-kpi-ico">${icon('arrow-left-right')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Lançamentos</span><strong class="num">${list.length}</strong><small>Registros no período</small></div></div>`;
     return `
-      <div class="block fx-kpi is-blue"><span class="fx-kpi-ico">${icon('arrow-left-right')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Lançamentos</span><strong class="num">${list.length}</strong><small>Registros no período</small></div></div>
+      ${first}
       <div class="block fx-kpi is-green"><span class="fx-kpi-ico">${icon('arrow-up-right-b')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Receitas</span><strong class="num pos">${money(inc)}</strong><small>${nIn ? `${nIn} entrada${nIn === 1 ? '' : 's'} ${periodLabel}` : `Entradas ${periodLabel}`}</small></div></div>
       <div class="block fx-kpi is-red"><span class="fx-kpi-ico">${icon('arrow-down-b')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Despesas</span><strong class="num neg">${money(exp)}</strong><small>${nOut ? `${nOut} saída${nOut === 1 ? '' : 's'} ${periodLabel}` : `Saídas ${periodLabel}`}</small></div></div>
       <div class="block fx-kpi is-teal ${res < 0 ? 'is-neg' : ''}"><span class="fx-kpi-ico">${icon('equals')}</span><div class="fx-kpi-txt"><span class="fx-kpi-label">Resultado</span><strong class="num ${res < 0 ? 'neg' : 'res'}">${fxMoney(res)}</strong><small>Receitas menos despesas</small></div></div>`;
@@ -475,6 +482,16 @@
     return items.map(x => {
       const inc = x.kind === 'income';
       const head = groupByDay && x.date !== lastDay ? `<div class="fx-mday">${longDate(x.date)}</div>` : '';
+      if (x.scheduled) {
+        lastDay = x.date;
+        const action = canOperate() ? `data-pay="${x.id.slice(6)}"` : `data-go="${inc ? 'cobrancas' : 'pagamentos'}"`;
+        const sub = [x.category, x.payee].filter(Boolean).map(esc).join(' · ');
+        return `${head}<button type="button" class="fx-mitem is-pending ${x.status === 'atrasada' ? 'is-late' : ''}" ${action}>
+          <span class="fx-mitem-bar" style="background:${catColor(x.category)}"></span>
+          <span class="fx-mitem-main"><span class="fx-mitem-desc">${esc(x.description)}</span><span class="fx-mitem-sub">${sub}</span><span class="fx-mitem-sub is-due">${pendLabel(x)}${canOperate() ? ` · toque para ${inc ? 'receber' : 'pagar'}` : ''}</span></span>
+          <span class="fx-mitem-val num">${x.amount ? money(x.amount) : 'a definir'}</span>
+        </button>`;
+      }
       lastDay = x.date;
       const acc = x.account && accName(x.account) !== '—' ? accName(x.account) : '';
       const l2 = [x.category || 'Outros', acc].filter(Boolean).map(esc).join(' · ');
@@ -503,7 +520,31 @@
     </div>`;
   }
 
+  const pendLabel = x => (x.status === 'atrasada' ? 'Atrasado' : x.status === 'hoje' ? 'Vence hoje' : x.kind === 'income' ? 'A receber' : 'A vencer');
+  const txSituation = x => (x.scheduled ? pendLabel(x) : x.kind === 'income' ? 'Recebido' : 'Pago');
+
+  function pendingRow(x) {
+    const inc = x.kind === 'income';
+    const acc = x.account && accName(x.account) !== '—' ? esc(accName(x.account)) : '<span class="fx-none">—</span>';
+    const val = x.amount ? `${money(x.amount)}${x.variable ? '<small>estimado</small>' : ''}` : '<span class="fx-none">a definir</span>';
+    const action = canOperate()
+      ? `<button type="button" class="fp-pay-btn" data-pay="${x.id.slice(6)}">${inc ? 'Receber' : 'Pagar'}</button>`
+      : `<button type="button" class="fp-pay-btn" data-go="${inc ? 'cobrancas' : 'pagamentos'}">Abrir</button>`;
+    return `<tr class="is-scheduled ${inc ? 'is-income' : 'is-expense'}">
+      <td class="col-date num">${fullDate(x.date)}</td>
+      <td class="col-desc"><span class="fx-desc" title="${esc([x.description, x.payee].filter(Boolean).join(' · '))}">${esc(x.description)}</span></td>
+      <td class="col-cat">${catCell(x.category)}</td>
+      <td class="col-acc">${acc}</td>
+      <td class="col-orig">${txOrigin(x)}</td>
+      <td class="col-sit"><span class="fx-pill ${x.status === 'atrasada' ? 'is-late' : 'is-wait'}">${pendLabel(x)}</span></td>
+      <td class="t-right col-val num">${val}</td>
+      <td class="col-proof"><span class="fx-none">—</span></td>
+      <td class="col-act">${action}</td>
+    </tr>`;
+  }
+
   function txRow(x, withDelete) {
+    if (x.scheduled) return pendingRow(x);
     const inc = x.kind === 'income';
     const acc = x.account && accName(x.account) !== '—' ? esc(accName(x.account)) : '<span class="fx-none">—</span>';
     const metas = [];
@@ -542,6 +583,7 @@
         description: t.title || (kind === 'cobranca' ? 'Cobrança' : 'Pagamento'),
         category: kind === 'cobranca' ? (t.category && t.category !== 'Outros' ? t.category : 'Recebimentos') : (t.category || 'Outros'),
         account: t.account,
+        payee: kind === 'cobranca' ? (t.chargeTo || t.payee) : t.payee,
         date: o.to,
         kind: kind === 'cobranca' ? 'income' : 'expense',
         amount,
@@ -550,6 +592,106 @@
     }));
     return out;
   }
+
+  /**
+   * O que ainda falta pagar/receber no mês. No mês atual (ou em "todo o período")
+   * entram também os atrasados de meses anteriores.
+   */
+  function pendingEntries(k, allPeriods = false) {
+    const cur = currentMonth();
+    const month = scheduledEntries([allPeriods ? cur : k]);
+    if (!allPeriods && k !== cur) return month;
+    const oldMonths = [...new Set(overdueBefore(cur).map(o => o.period.slice(0, 7)))];
+    return [...scheduledEntries(oldMonths).filter(x => x.status === 'atrasada'), ...month];
+  }
+
+  /* Visão geral: quanto são as contas do mês, o que já foi pago e o que falta. */
+  let contasTab = 'open';
+  const CONTAS_MAX = 8;
+  function renderContasMes(k) {
+    const box = $('#ovContas');
+    if (!box) return;
+    const paid = inMonth(k).filter(x => x.kind === 'expense').sort(byDateDesc);
+    const pendAll = pendingEntries(k).filter(x => x.kind === 'expense').sort((a, b) => a.date.localeCompare(b.date));
+    const open = pendAll.filter(x => ym(x.date) === k);
+    const old = pendAll.filter(x => ym(x.date) < k);
+    const vPaid = sum(paid, 'expense'), vOpen = sum(open, 'expense'), vOld = sum(old, 'expense');
+    const total = vPaid + vOpen;
+    const share = total ? Math.round((vPaid / total) * 100) : 0;
+    const noValue = [...old, ...open].filter(x => !x.amount).length;
+    const estimated = [...old, ...open].filter(x => x.variable && x.amount).length;
+    const name = MONTHS_FULL[+k.slice(5) - 1];
+    const ms = months(); // do mais novo para o mais antigo
+    const i = ms.indexOf(k);
+    const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
+    const list = contasTab === 'paid' ? paid : [...old, ...open];
+    const rows = list.slice(0, CONTAS_MAX).map(x => {
+      const late = x.status === 'atrasada';
+      const sub = contasTab === 'paid'
+        ? `Pago em ${fullDate(x.date)}${x.payee ? ` · ${esc(x.payee)}` : ''}`
+        : `${late ? 'Venceu' : 'Vence'} em ${fullDate(x.date)}${x.payee ? ` · ${esc(x.payee)}` : ''}`;
+      const action = x.scheduled
+        ? (canOperate() ? `<button type="button" class="fp-pay-btn" data-pay="${x.id.slice(6)}">Pagar</button>` : '')
+        : `<button type="button" class="fp-pay-btn is-ghost" data-view-tx="${x.id}">Ver</button>`;
+      return `<li class="${late ? 'is-late' : ''}">
+        <span class="fp-cm-item"><strong>${esc(x.description)}</strong><small>${sub}</small></span>
+        <span class="fp-cm-val num">${x.amount ? money(x.amount) : 'a definir'}</span>
+        ${action}
+      </li>`;
+    }).join('');
+    box.innerHTML = `
+      <div class="fp-cm-head">
+        <h2>Contas de ${name}/${k.slice(0, 4)}</h2>
+        <div class="fp-cm-nav">
+          <button type="button" data-cm-month="${ms[i + 1] || ''}" ${ms[i + 1] ? '' : 'disabled'} aria-label="Mês anterior">${icon('chevron-left', 'i-sm')}</button>
+          <button type="button" data-cm-month="${ms[i - 1] || ''}" ${i > 0 ? '' : 'disabled'} aria-label="Próximo mês">${icon('chevron-right', 'i-sm')}</button>
+        </div>
+      </div>
+      <div class="fp-cm-totals">
+        <div class="fp-cm-total"><span>Total de contas do mês</span><strong class="num">${money(total)}</strong></div>
+        <button type="button" class="fp-cm-paid" data-cm-go="paid"><span>Já foi pago</span><strong class="num">${money(vPaid)}</strong><small>${plural(paid.length, 'pagamento', 'pagamentos')} · ver todos</small></button>
+        <button type="button" class="fp-cm-open" data-cm-go="topay"><span>Falta pagar</span><strong class="num">${money(vOpen)}</strong><small>${plural(open.length, 'conta', 'contas')} · ver todas</small></button>
+      </div>
+      <div class="fp-cm-bar" role="img" aria-label="${share}% das contas de ${name} pagas"><span style="width:${share}%"></span></div>
+      <div class="fp-cm-share">${share}% pago</div>
+      ${old.length ? `<button type="button" class="fp-cm-alert" data-cm-go="late">${icon('info', 'i-sm')}<span>Além disso, <strong class="num">${money(vOld)}</strong> em ${plural(old.length, 'conta atrasada', 'contas atrasadas')} de meses anteriores.</span></button>` : ''}
+      ${noValue || estimated ? `<p class="fp-cm-note">${[noValue ? `${plural(noValue, 'conta sem valor definido (não entra', 'contas sem valor definido (não entram')} na soma)` : '', estimated ? `${plural(estimated, 'valor estimado', 'valores estimados')} pelo último pagamento` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
+      <div class="fp-chips" role="tablist" aria-label="Contas do mês">
+        <button type="button" class="${contasTab === 'open' ? 'on' : ''}" data-cm-tab="open">Falta pagar (${old.length + open.length})</button>
+        <button type="button" class="${contasTab === 'paid' ? 'on' : ''}" data-cm-tab="paid">Já pago (${paid.length})</button>
+      </div>
+      <ul class="fp-cm-list">${rows || `<li class="fp-cm-empty">${contasTab === 'paid' ? 'Nada pago neste mês.' : 'Nenhuma conta pendente neste mês.'}</li>`}</ul>
+      ${list.length > CONTAS_MAX ? `<button type="button" class="fp-cm-more" data-cm-go="${contasTab === 'paid' ? 'paid' : 'topay'}">Ver as ${list.length} em Movimentações</button>` : ''}`;
+  }
+
+  /** Abre Movimentações no mesmo mês, já com a situação filtrada. */
+  function goMov(status) {
+    const k = period;
+    show('transactions');
+    period = k;
+    periodManual = k !== currentMonth();
+    movAllPeriods = false;
+    $('#q').value = ''; $('#fKind').value = 'expense'; $('#fAccount').value = 'all'; $('#fOrigin').value = 'all';
+    $('#fStatus').value = status; // o painel fala só de despesas
+    movPage = 1;
+    fillPeriod();
+    render();
+  }
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-cm-month],[data-cm-tab],[data-cm-go],[data-mstatus]');
+    if (!b || b.disabled) return;
+    if (b.dataset.cmMonth) {
+      period = b.dataset.cmMonth;
+      periodManual = period !== currentMonth();
+      fillPeriod();
+      render();
+    } else if (b.dataset.cmTab) {
+      contasTab = b.dataset.cmTab;
+      renderContasMes(period);
+    } else if (b.dataset.cmGo) goMov(b.dataset.cmGo);
+    else { $('#fStatus').value = b.dataset.mstatus; movPage = 1; render(); }
+  });
 
   /** Documentação (pendente nos meses pedidos e concluída no mês da tela) para "Últimos lançamentos". */
   function docEntries(monthKeys, k) {
@@ -1057,6 +1199,32 @@
   const DONE_STATUSES = ['paga', 'cobrada', 'concluida', 'dispensada'];
 
   const taskById = id => state.tasks.find(t => t.id === id);
+
+  /* Dados bancários de quem vai receber (opcional, só em pagamentos). */
+  const BANK_FIELDS = [
+    ['pix', 'Chave Pix', '#tkPix'], ['bank', 'Banco', '#tkBankName'], ['agency', 'Agência', '#tkAgency'],
+    ['account', 'Conta', '#tkAccountNo'], ['accountType', 'Tipo de conta', '#tkAccountType'],
+    ['holder', 'Titular', '#tkHolder'], ['doc', 'CPF/CNPJ', '#tkHolderDoc'],
+  ];
+  const bankRows = d => (d ? BANK_FIELDS.filter(([key]) => d[key]).map(([key, label]) => [label, d[key]]) : []);
+  const bankText = d => bankRows(d).map(([label, v]) => `${label}: ${v}`).join(' · ');
+  const bankBlock = d => (bankRows(d).length ? `<div class="fp-bank-view">
+      <div class="fp-bank-view-head"><strong>Dados bancários de quem recebe</strong>
+        <button type="button" class="fp-pay-btn is-ghost" data-copy="${esc(d.pix || bankText(d))}">${d.pix ? 'Copiar Pix' : 'Copiar dados'}</button></div>
+      <dl>${bankRows(d).map(([label, v]) => `<div><dt>${label}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    </div>` : '');
+  function syncBankFields() {
+    $('#tkBankFields').hidden = !$('#tkHasBank').checked;
+  }
+  $('#tkHasBank')?.addEventListener('change', syncBankFields);
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-copy]');
+    if (!b) return;
+    const label = b.textContent;
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copiado'; }
+    catch { window.prompt('Copie os dados abaixo:', b.dataset.copy); return; }
+    setTimeout(() => { b.textContent = label; }, 1600);
+  });
   const doneOf = (taskId, k) => state.taskDone.find(d => d.taskId === taskId && d.period === k);
 
   /** Normaliza para YYYY-MM (evita "2026-11" < "2026-11-01" excluir o mês atual). */
@@ -2022,6 +2190,9 @@
     $('#tkDateFrom').value = r.dateFrom || todayISO();
     $('#tkDateTo').value = r.dateTo || (kind === 'documentacao' ? '' : addDays(todayISO(), 5));
     $('#tkNotes').value = t?.notes || '';
+    $('#tkHasBank').checked = kind === 'pagamento' && bankRows(t?.bankData).length > 0;
+    BANK_FIELDS.forEach(([key, , sel]) => { $(sel).value = t?.bankData?.[key] || ''; });
+    syncBankFields();
     uploads.taskDoc?.reset();
     const keepDoc = $('#tkKeepDoc');
     if (keepDoc) {
@@ -2049,6 +2220,12 @@
     let payee = '';
     let chargeTo = '';
     let docOwner = '';
+    let bankData = null;
+
+    if (kind === 'pagamento' && $('#tkHasBank').checked) {
+      bankData = Object.fromEntries(BANK_FIELDS.map(([key, , sel]) => [key, $(sel).value.trim()]).filter(([, v]) => v));
+      if (!bankData.pix && !bankData.account) { alert('Informe a chave Pix ou a conta bancária de quem vai receber (ou desmarque os dados bancários).'); return; }
+    }
 
     if (kind === 'pagamento') {
       const varies = $('#tkVaries').checked;
@@ -2103,6 +2280,7 @@
       docOwner,
       category,
       account,
+      bankData,
       expected, rec, start,
       end: type === 'once' ? null : ($('#tkEnd').value || null),
       notes: $('#tkNotes').value.trim(),
@@ -2213,7 +2391,8 @@
         ${valorHint ? `<span>${valorHint}</span>` : ''}
       </div>
       ${dueHeadline(o) ? `<div class="pay-head-due">${esc(dueHeadline(o))}</div>` : ''}
-      ${t.notes ? `<div class="pay-head-notes">${icon('info', 'i-sm')}<span>${esc(t.notes)}</span></div>` : ''}`;
+      ${t.notes ? `<div class="pay-head-notes">${icon('info', 'i-sm')}<span>${esc(t.notes)}</span></div>` : ''}
+      ${mode === 'pagamento' ? bankBlock(t.bankData) : ''}`;
     $('#pyTask').value = taskId;
     $('#pyPeriod').value = k;
     // Fixo: sugere o previsto. Variável: deixa em branco (só mostra o último como referência).
@@ -2490,6 +2669,7 @@
         ${tx.by ? `<div><dt>Registrado por</dt><dd>${esc(tx.by)}</dd></div>` : ''}
         ${tx.note ? `<div class="full"><dt>Observação</dt><dd>${esc(tx.note)}</dd></div>` : ''}
       </dl>
+      ${inc ? '' : bankBlock(t?.bankData)}
       ${tx.receiptId
         ? `<div class="mov-detail-proof-box">
             <button type="button" class="mov-proof-thumb is-lg" data-receipt="${esc(tx.receiptId)}" data-rtx="${esc(tx.id)}" title="Abrir comprovante">
@@ -2720,6 +2900,7 @@
       : [];
     const overdue = scheduledEntries(overdueMonths).filter(x => x.status === 'atrasada');
     renderNumbers(k, list, [...overdue, ...sched], next, overdue);
+    renderContasMes(k);
     const catMes = `${MONTHS_FULL[+k.slice(5) - 1].slice(0, 3)}<span class="fx-dsk">${MONTHS_FULL[+k.slice(5) - 1].slice(3)}</span>/${k.slice(0, 4)}`;
     $('#catMeta').innerHTML = sched.some(x => x.kind === 'expense')
       ? `(${catMes}<span class="fx-dsk">${schedMonths.length > 1 ? ` + agendados até ${nextName.toLowerCase()}` : ' + agendados'}</span>)`
@@ -2736,15 +2917,33 @@
     const movList = movAllPeriods ? state.txs.slice().sort(byDateDesc) : list;
     const q = $('#q').value.trim().toLowerCase(), fk = $('#fKind').value, fa = $('#fAccount').value;
     const fo = $('#fOrigin')?.value || 'all', fs = $('#fStatus')?.value || 'all';
-    const filtered = movList.filter(x =>
+    const movPend = pendingEntries(k, movAllPeriods);
+    const passBase = x =>
       (fk === 'all' || x.kind === fk) && (fa === 'all' || x.account === fa) &&
       (fo === 'all' || (fo === 'avulso' ? !x.taskId : !!x.taskId)) &&
-      (fs === 'all' || (fs === 'received' ? x.kind === 'income' : x.kind === 'expense')) &&
-      (!q || `${x.description} ${x.category} ${accName(x.account)} ${x.payee || ''} ${x.by || ''}`.toLowerCase().includes(q)));
+      (!q || `${x.description} ${x.category} ${accName(x.account)} ${x.payee || ''} ${x.by || ''}`.toLowerCase().includes(q));
+    const passStatus = {
+      all: () => true,
+      done: x => !x.scheduled,
+      paid: x => !x.scheduled && x.kind === 'expense',
+      received: x => !x.scheduled && x.kind === 'income',
+      open: x => !!x.scheduled,
+      topay: x => !!x.scheduled && x.kind === 'expense',
+      toget: x => !!x.scheduled && x.kind === 'income',
+      late: x => !!x.scheduled && x.kind === 'expense' && x.status === 'atrasada',
+      upcoming: x => !!x.scheduled && x.kind === 'expense' && x.status !== 'atrasada',
+    };
+    const base = [...movList, ...movPend].filter(passBase);
+    const filtered = base.filter(passStatus[fs] || passStatus.all);
+    $('#movChips').innerHTML = [['all', 'Todos'], ['paid', 'Pagos'], ['late', 'Atrasados'], ['upcoming', 'A vencer'], ['received', 'Recebidos'], ['toget', 'A receber']]
+      .map(([v, label]) => {
+        const on = fs === v || (fs === 'topay' && (v === 'late' || v === 'upcoming'));
+        return `<button type="button" class="${on ? 'on' : ''}" data-mstatus="${v}" aria-pressed="${on}">${label} <b>${base.filter(passStatus[v]).length}</b></button>`;
+      }).join('');
     const movIncome = sum(movList, 'income');
     const movExpense = sum(movList, 'expense');
     const movResult = movIncome - movExpense;
-    $('#movKpis').innerHTML = fxKpis(movList, movAllPeriods);
+    $('#movKpis').innerHTML = fxKpis(movList, movAllPeriods, movPend);
     const hasMovFilters = Boolean(q || fk !== 'all' || fa !== 'all' || fo !== 'all' || fs !== 'all');
     $('#movClear').hidden = !hasMovFilters;
     const nFil = [fk, fa, fo, fs].filter(v => v !== 'all').length;
@@ -2779,13 +2978,17 @@
     if (listM) listM.innerHTML = txListM(movVisible, movSort.key === 'date');
     const shownFrom = filtered.length ? movStart + 1 : 0;
     const shownTo = Math.min(movStart + MOV_PAGE, filtered.length);
-    const fIn = sum(filtered, 'income'), fOut = sum(filtered, 'expense'), fRes = fIn - fOut;
+    const done = filtered.filter(x => !x.scheduled), pend = filtered.filter(x => x.scheduled);
+    const fIn = sum(done, 'income'), fOut = sum(done, 'expense'), fRes = fIn - fOut;
+    const fToPay = sum(pend, 'expense'), fToGet = sum(pend, 'income');
     $('#movFooter').innerHTML = `<span class="fx-count">Mostrando <strong>${shownFrom}–${shownTo}</strong> de <strong>${filtered.length}</strong> movimentaç${filtered.length === 1 ? 'ão' : 'ões'}</span>
       <div class="fx-totals">
         <span class="fx-tot-label">${hasMovFilters ? 'Totais filtrados:' : 'Totais do período:'}</span>
         <span class="fx-tot">Receitas: <b class="num pos">${money(fIn)}</b></span>
-        <span class="fx-tot is-out">Despesas: <b class="num neg">${money(fOut)}</b></span>
+        <span class="fx-tot is-out">Despesas pagas: <b class="num neg">${money(fOut)}</b></span>
         <span class="fx-tot">Resultado: <b class="num ${fRes < 0 ? 'neg' : 'pos'}">${fxMoney(fRes)}</b></span>
+        ${fToPay ? `<span class="fx-tot">Falta pagar: <b class="num">${money(fToPay)}</b></span>` : ''}
+        ${fToGet ? `<span class="fx-tot">A receber: <b class="num">${money(fToGet)}</b></span>` : ''}
       </div>
       ${fxPager(movPage, movPages, 'data-mov-page')}`;
 
@@ -2866,7 +3069,7 @@
     const secoes = {
       resumo: true, pagamentos: true, cobrancas: true, categorias: true, contas: true,
       movimentos: marcado('movimentos'), pendPag: marcado('pendentes'), pendCob: marcado('pendentes'),
-      comprovantes: marcado('comprovantes'),
+      comprovantes: marcado('comprovantes'), dadosBancarios: marcado('bancarios'),
     };
     return {
       ini: $('#rpIni').value, fim: $('#rpFim').value,
@@ -2931,6 +3134,14 @@
       });
   }
   const accNameOr = id => (id ? (state.accounts.find(a => a.id === id)?.name || 'Conta removida') : '');
+
+  /** Uma linha por pagamento programado do relatório (pendente ou pago) que tenha dados bancários. */
+  function rpDadosBancarios(occPag, movs) {
+    const ids = new Set([...occPag.map(o => o.task.id), ...movs.filter(x => x.kind === 'expense' && x.taskId).map(x => x.taskId)]);
+    return [...ids].map(taskById).filter(t => t && bankRows(t.bankData).length)
+      .map(t => ({ compromisso: t.title, recebedor: t.payee || '', dados: bankText(t.bankData) }))
+      .sort((a, b) => a.compromisso.localeCompare(b.compromisso, 'pt-BR'));
+  }
 
   function rpModelo(f) {
     const r2 = n => Math.round(n * 100) / 100;
@@ -3019,6 +3230,7 @@
       categorias: [...categorias.values()].map(fix).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
       contas: [...contasMap.values()].map(fix).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
       movimentos,
+      dadosBancarios: rpDadosBancarios(occPag, movs),
       pendPag: rpPendentes(occPag, 'pagamento', f),
       pendCob: rpPendentes(occCob, 'cobranca', f),
       temTransferencia: false, // o sistema não possui lançamento do tipo transferência entre contas
@@ -3901,23 +4113,26 @@
 
   /* Exportação das movimentações filtradas (Excel e PDF) */
   function movExportRows() {
-    return movFiltered.map(x => {
-      const inc = x.kind === 'income';
-      return {
-        data: fullDate(x.date), hora: x.time || '', descricao: x.description || '', categoria: x.category || 'Outros',
-        conta: accName(x.account), origem: txOrigin(x), situacao: inc ? 'Recebido' : 'Pago',
-        pessoa: x.payee || '', por: x.by || '', valor: value(x), comprovante: x.receiptId ? 'Sim' : 'Não',
-      };
-    });
+    return movFiltered.map(x => ({
+      data: fullDate(x.date), hora: x.time || '', descricao: x.description || '', categoria: x.category || 'Outros',
+      conta: accName(x.account), origem: txOrigin(x), situacao: txSituation(x), pendente: !!x.scheduled,
+      pessoa: x.payee || '', por: x.by || '', valor: value(x), comprovante: x.receiptId ? 'Sim' : 'Não',
+      banco: x.kind === 'expense' && x.taskId ? bankText(taskById(x.taskId)?.bankData) : '',
+    }));
   }
+  const movTotals = rows => {
+    const soma = (pend, sign) => rows.filter(r => r.pendente === pend && Math.sign(r.valor) === sign).reduce((s, r) => s + Math.abs(r.valor), 0);
+    return { tIn: soma(false, 1), tOut: soma(false, -1), toGet: soma(true, 1), toPay: soma(true, -1) };
+  };
   function movExportTitle() { return `Movimentações — ${movAllPeriods ? 'Todo o período' : monthLabel(period)}`; }
   $('#movXls')?.addEventListener('click', () => {
     const rows = movExportRows();
     const num = n => (Math.round(n * 100) / 100).toFixed(2).replace('.', ',');
-    const th = ['Data', 'Hora', 'Descrição', 'Categoria', 'Conta', 'Origem', 'Situação', 'De/Para', 'Lançado por', 'Valor (R$)', 'Comprovante'];
-    const body = rows.map(r => `<tr><td>${r.data}</td><td>${esc(r.hora)}</td><td>${esc(r.descricao)}</td><td>${esc(r.categoria)}</td><td>${esc(r.conta)}</td><td>${r.origem}</td><td>${r.situacao}</td><td>${esc(r.pessoa)}</td><td>${esc(r.por)}</td><td style="mso-number-format:'\\#\\,\\#\\#0\\.00';text-align:right;color:${r.valor < 0 ? '#c62828' : '#1b7f3b'}">${num(r.valor)}</td><td>${r.comprovante}</td></tr>`).join('');
-    const tIn = rows.filter(r => r.valor > 0).reduce((s, r) => s + r.valor, 0);
-    const tOut = rows.filter(r => r.valor < 0).reduce((s, r) => s - r.valor, 0);
+    const th = ['Data', 'Hora', 'Descrição', 'Categoria', 'Conta', 'Origem', 'Situação', 'De/Para', 'Lançado por', 'Valor (R$)', 'Comprovante', 'Dados bancários'];
+    const body = rows.map(r => `<tr><td>${r.data}</td><td>${esc(r.hora)}</td><td>${esc(r.descricao)}</td><td>${esc(r.categoria)}</td><td>${esc(r.conta)}</td><td>${r.origem}</td><td>${r.situacao}</td><td>${esc(r.pessoa)}</td><td>${esc(r.por)}</td><td style="mso-number-format:'\\#\\,\\#\\#0\\.00';text-align:right;color:${r.valor < 0 ? '#c62828' : '#1b7f3b'}">${num(r.valor)}</td><td>${r.comprovante}</td><td>${esc(r.banco)}</td></tr>`).join('');
+    const { tIn, tOut, toPay, toGet } = movTotals(rows);
+    const extra = [['Falta pagar', -toPay], ['A receber', toGet]].filter(([, v]) => v)
+      .map(([label, v]) => `<tr><td colspan="9" style="text-align:right;font-weight:bold">${label}</td><td style="text-align:right;font-weight:bold">${num(v)}</td><td></td></tr>`).join('');
     const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8">
       <style>td,th{border:1px solid #c9d3e0;padding:4px 8px;font-family:Arial;font-size:11pt}th{background:#0d2a56;color:#fff}</style></head><body>
       <table><tr><td colspan="11" style="font-size:14pt;font-weight:bold;border:0">${esc(movExportTitle())}</td></tr>
@@ -3925,6 +4140,7 @@
       <tr><td colspan="9" style="text-align:right;font-weight:bold">Receitas</td><td style="text-align:right;font-weight:bold">${num(tIn)}</td><td></td></tr>
       <tr><td colspan="9" style="text-align:right;font-weight:bold">Despesas</td><td style="text-align:right;font-weight:bold">${num(-tOut)}</td><td></td></tr>
       <tr><td colspan="9" style="text-align:right;font-weight:bold">Resultado</td><td style="text-align:right;font-weight:bold">${num(tIn - tOut)}</td><td></td></tr>
+      ${extra}
       </table></body></html>`;
     const url = URL.createObjectURL(new Blob(['﻿', html], { type: 'application/vnd.ms-excel;charset=utf-8' }));
     const a = document.createElement('a');
@@ -3934,8 +4150,7 @@
   });
   $('#movPdf')?.addEventListener('click', () => {
     const rows = movExportRows();
-    const tIn = rows.filter(r => r.valor > 0).reduce((s, r) => s + r.valor, 0);
-    const tOut = rows.filter(r => r.valor < 0).reduce((s, r) => s - r.valor, 0);
+    const { tIn, tOut, toPay, toGet } = movTotals(rows);
     const res = tIn - tOut;
     const doc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(movExportTitle())}</title><style>
       @page { size: A4 landscape; margin: 12mm; }
@@ -3950,9 +4165,9 @@
     </style></head><body>
       <h1>${esc(movExportTitle())}</h1><p>${rows.length} movimentaç${rows.length === 1 ? 'ão' : 'ões'} · gerado em ${new Date().toLocaleString('pt-BR')}</p>
       <table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th>Origem</th><th>Situação</th><th class="r">Valor (R$)</th></tr></thead><tbody>
-      ${rows.map(r => `<tr><td>${r.data}</td><td>${esc(r.descricao)}${r.pessoa ? ` <span style="color:#7a879a">· ${esc(r.pessoa)}</span>` : ''}</td><td>${esc(r.categoria)}</td><td>${esc(r.conta)}</td><td>${r.origem}</td><td>${r.situacao}</td><td class="r ${r.valor < 0 ? 'neg' : 'pos'}">${fxMoney(r.valor)}</td></tr>`).join('') || '<tr><td colspan="7">Nenhum lançamento.</td></tr>'}
+      ${rows.map(r => `<tr><td>${r.data}</td><td>${esc(r.descricao)}${r.pessoa ? ` <span style="color:#7a879a">· ${esc(r.pessoa)}</span>` : ''}${r.banco ? `<br><span style="color:#5b6b82">${esc(r.banco)}</span>` : ''}</td><td>${esc(r.categoria)}</td><td>${esc(r.conta)}</td><td>${r.origem}</td><td>${r.situacao}</td><td class="r ${r.valor < 0 ? 'neg' : 'pos'}">${fxMoney(r.valor)}</td></tr>`).join('') || '<tr><td colspan="7">Nenhum lançamento.</td></tr>'}
       </tbody></table>
-      <div class="tot"><span>Receitas: <span class="pos">${money(tIn)}</span></span><span>Despesas: <span class="neg">${money(tOut)}</span></span><span>Resultado: <span class="${res < 0 ? 'neg' : 'pos'}">${fxMoney(res)}</span></span></div>
+      <div class="tot"><span>Receitas: <span class="pos">${money(tIn)}</span></span><span>Despesas pagas: <span class="neg">${money(tOut)}</span></span>${toPay ? `<span>Falta pagar: ${money(toPay)}</span>` : ''}${toGet ? `<span>A receber: ${money(toGet)}</span>` : ''}<span>Resultado: <span class="${res < 0 ? 'neg' : 'pos'}">${fxMoney(res)}</span></span></div>
     </body></html>`;
     let frame = $('#movPrintFrame');
     if (!frame) {
@@ -4394,4 +4609,21 @@
     .replace(/^./, c => c.toUpperCase());
   refresh();
   avisarPai({ type: 'fp-pronto' });
+})();
+
+/* Telas estreitas: as tabelas largas viram cartões; cada célula recebe o nome da sua coluna. */
+(() => {
+  const root = document.querySelector('.content');
+  if (!root) return;
+  const SELECTOR = '.inv-table, .acc-hist, .occ-sheet, .audit-table';
+  const label = () => root.querySelectorAll(SELECTOR).forEach(table => {
+    table.classList.add('fp-cards');
+    const names = [...table.querySelectorAll('thead th')].map(th => th.textContent.replace(/[\u2190-\u21ff\u25b2-\u25bf]/g, '').trim());
+    table.querySelectorAll('tbody tr').forEach(tr => [...tr.cells].forEach((td, i) => {
+      const name = td.colSpan > 1 ? '' : names[i] || '';
+      if (td.dataset.label !== name) td.dataset.label = name;
+    }));
+  });
+  new MutationObserver(label).observe(root, { childList: true, subtree: true });
+  label();
 })();

@@ -688,3 +688,114 @@
   .fx-kpi-ico { width: 46px; height: 46px; }
   .fx-kpi-txt strong { font-size: clamp(17px, 1.45vw, 24px); }
 }
+
+/* ---------- Responsivo: nada cortado nem vazando, em qualquer largura ---------- */
+.fx-desc, .fx-side-txt small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.fx-grid td.col-cat, .fx-grid td.col-acc, .fx-grid td.col-orig { white-space: normal; line-height: 1.25; }
+.fx-grid-next .col-val { width: 132px; }
+.fx-resumo { min-width: 0; }
+.fx-resumo-table td:first-child { white-space: normal; }
+.fx-resumo-table th, .fx-resumo-table td, .fx-resumo-total td, .fx-resumo-total td.num { padding-left: 10px; padding-right: 10px; }
+html.fp-grow .sidebar { background: transparent; } /* a coluna já é pintada por .app: sem emenda */
+@media (max-width: 1760px) {
+  .fx-ov-bottom { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 761px) {
+  .fx-grid-mov, .fx-grid-recent { min-width: 0; }
+}
+@media (min-width: 761px) and (max-width: 1365px) {
+  #view-transactions .fx-grid-mov .col-orig, #view-transactions .fx-grid-mov .col-proof,
+  #view-overview .fx-grid-recent .col-type, #view-overview .fx-grid-recent .col-proof { display: none; }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  #view-transactions .fx-grid-mov .col-acc, #view-transactions .fx-grid-mov .col-cat,
+  #view-overview .fx-grid-recent .col-acc, #view-overview .fx-grid-recent .col-cat { display: none; }
+}
+@media (min-width: 761px) {
+  #view-transactions .fx-grid-mov th.col-val { width: 140px; }
+  #view-transactions .fx-grid-mov th.col-sit { width: 112px; }
+  #view-transactions .fx-grid-mov td.col-val, #view-transactions .fx-grid-mov td.col-sit { padding-left: 6px; padding-right: 6px; }
+  /* Pagamentos, investimentos e conferências: quebram linha em vez de rolar para o lado */
+  #view-tasks .occ-sheet td, #view-tasks .occ-sheet th, #view-tasks .occ-sheet .sheet-title, #view-tasks .occ-sheet .sheet-due { white-space: normal; }
+  #view-tasks .occ-sheet td.occ-val, #view-tasks .occ-sheet td:last-child { white-space: nowrap; }
+  #view-tasks .occ-sheet .sheet-title { min-width: 0; overflow-wrap: anywhere; }
+  .inv-table, .acc-hist-wrap table { min-width: 0 !important; }
+}
+@media (min-width: 761px) and (max-width: 1600px) {
+  .inv-table td, .inv-table th, .acc-hist-wrap td, .acc-hist-wrap th { white-space: normal; }
+  .inv-table td, .inv-table th > button, .inv-table th:not(.th-sort), .acc-hist-wrap td, .acc-hist-wrap th { padding-left: 5px !important; padding-right: 5px !important; font-size: 12px; }
+  .inv-table .inv-upd { font-size: 0; padding: 0 9px; }
+  .inv-table .inv-upd .i { width: 16px; height: 16px; }
+}
+@media (min-width: 761px) and (max-width: 1450px) {
+  #view-tasks .occ-sheet .btn-action { font-size: 0 !important; gap: 0; width: 36px; min-width: 36px; padding: 0 !important; justify-content: center; }
+  #view-tasks .occ-sheet .btn-action .i { width: 16px; height: 16px; }
+  #view-tasks .occ-sheet td, #view-tasks .occ-sheet th > button { padding-left: 7px !important; padding-right: 7px !important; }
+}
+
+/* Celular e tablet: abas quebram linha, textos inteiros e tabelas largas viram cartões */
+@media (max-width: 900px) {
+  #view-overview .fx-tabs, #view-tasks #taskTabs, .fp-chips { display: flex; flex-wrap: wrap; overflow: visible; }
+  .fx-mitem-desc, .fx-mitem-sub, .fx-occ-title, .fx-occ-sub, .due-banner span, #catTop span { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: anywhere; }
+  .fx-occ-list span { white-space: normal; }
+}
+.inv-kpis > *, .inv-kpi > *, #accFull, .bank-card, .rp-config, .rp-config-head > div, .rp-comp, .rp-comp-sel { min-width: 0; }
+.inv-kpi-label, .inv-kpi-val, .inv-kpi-sub { overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .inv-kpis { grid-template-columns: minmax(0, 1fr); }
+  .bank-cards { grid-template-columns: minmax(0, 1fr); }
+  .rp-head-actions, .rp-comp { flex-wrap: wrap; max-width: 100%; }
+  .rp-comp-sel .select { min-width: 0; width: 100%; }
+  .rp-config-head > div, .rp-config-title { overflow-wrap: anywhere; }
+}
+@media (max-width: 760px) {
+  .fx-grid-recent .col-val { width: 128px; }
+  .fx-grid-recent td.col-val { padding-left: 4px; padding-right: 6px; text-overflow: clip; white-space: normal; }
+}
+@media (max-width: 480px) { #view-overview .fx-grid-recent .col-cat { display: none; } }
+
+/* Cartões (o rótulo de cada campo vem do cabeçalho, em data-label) */
+@media (max-width: 1100px) {
+  table.fp-cards, table.fp-cards tbody, table.fp-cards tr { display: block; width: 100%; min-width: 0 !important; }
+  table.fp-cards thead { display: none; }
+  table.fp-cards tr { margin-bottom: 8px; padding: 6px 0; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; }
+  table.fp-cards td { display: flex !important; justify-content: space-between; align-items: center; gap: 12px; width: 100% !important; min-width: 0; height: auto; padding: 4px 12px !important; border: 0 !important; box-shadow: none !important; text-align: right; white-space: normal !important; overflow-wrap: anywhere; background: transparent !important; }
+  table.fp-cards td::before { content: attr(data-label); flex: none; font-size: 11.5px; font-weight: 600; color: var(--muted); text-align: left; }
+  table.fp-cards td > * { min-width: 0; }
+  #view-tasks .occ-sheet .btn-action { font-size: 13px !important; width: auto; padding: 0 12px !important; gap: 6px; }
+}
+
+/* Acertos finos: nenhum texto com reticências */
+#view-tasks #taskBody span, #view-tasks #taskDueBanner span, #view-overview #catTop span,
+#view-investments #invByBank span, #view-investments .inv-kpi-val, #view-accounts #accFull span { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+.fx-grid td { overflow-wrap: anywhere; }
+.fx-grid td:not(.col-val):not(.col-date):not(.col-act):not(.col-sit) { white-space: normal; }
+.fx-grid td .fx-up { white-space: normal; }
+.fx-grid td.col-date, .fx-grid td.col-val { overflow-wrap: normal; }
+@media (min-width: 761px) and (max-width: 860px) {
+  #view-overview .fx-grid-recent .col-sit, #view-transactions .fx-grid-mov .col-sit { display: none; }
+}
+@media (max-width: 420px) {
+  .rp-grid { grid-template-columns: minmax(0, 1fr); }
+  .rp-grid > * { min-width: 0; }
+  #accFull > *, #accFull .bank-card-body > * { min-width: 0; flex-wrap: wrap; }
+}
+.bank-cards { grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); }
+@media (max-width: 380px) {
+  .bank-cards { grid-template-columns: minmax(0, 1fr); padding-left: 0; }
+  #accFull .bank-card, #accFull .bank-card-head, #accFull .bank-card-body { min-width: 0; max-width: 100%; }
+  #accFull .bank-card-head { flex-wrap: wrap; }
+  #view-reports .rp-grid { display: block; padding: 8px; }
+  #view-reports .rp-config { width: auto; min-width: 0; max-width: 100%; margin: 0 0 10px; }
+}
+@media (min-width: 761px) {
+  #view-overview .fx-grid-recent th.col-val { width: 144px; }
+  #view-overview .fx-grid-recent th.col-proof { width: 106px; }
+  .fx-grid td.col-val { padding-left: 6px; padding-right: 6px; text-overflow: clip; }
+}
+@media (max-width: 380px) {
+  #view-reports .rp-config, #view-reports .rp-config * { min-width: 0; box-sizing: border-box; overflow-wrap: anywhere; }
+  #view-reports .rp-config-head, #view-reports .rp-period { max-width: 100%; margin-left: 0; margin-right: 0; }
+  #view-reports .rp-config-head > div, #view-reports .rp-period-txt { flex: 1 1 0; }
+  #view-reports .rp-period-val { white-space: normal; }
+}

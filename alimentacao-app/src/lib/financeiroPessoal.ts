@@ -15,6 +15,12 @@ export type FpAccount = { id: string; name: string; type: string; initial: numbe
 
 /** A coluna fp_contas.banco só existe depois do SQL 20261125_fp_contas_banco.sql; sem ela o banco é deduzido do nome. */
 let temColunaBanco = false
+/** Idem para fp_tarefas.dados_bancarios (SQL 20261226_fp_dados_bancarios.sql). */
+let temColunaDadosBancarios = false
+/** Dados bancários de quem recebe um pagamento programado. */
+export type FpBankData = {
+  pix?: string; bank?: string; agency?: string; account?: string; accountType?: string; holder?: string; doc?: string
+}
 export type FpCheck = { id: string; accId: string; date: string; time: string; balance: number; by: string; createdBy?: string | null }
 export type FpTx = {
   id: string; date: string; time?: string | null; amount: number; kind: 'income' | 'expense'
@@ -40,6 +46,7 @@ export type FpTask = {
   /** Anexo da pendência (fp_anexos.entidade = 'tarefa'), não o da conclusão. */
   docFileId?: string | null
   expected: number | null; account: string | null; rec: FpRec; start: string | null; end: string | null
+  bankData?: FpBankData | null
   paused: boolean; archived?: boolean; notes: string; createdBy?: string | null
 }
 export type FpDoneStatus = 'paga' | 'dispensada' | 'concluida' | 'cobrada'
@@ -79,6 +86,9 @@ function asError(e: unknown, padrao: string): Error {
   }
   if (/(cobrado|responsavel_doc)/.test(msg) && /column|schema/i.test(msg)) {
     return new Error('Falta rodar o SQL 20261125b_fp_programacao_campos.sql no Supabase (campos de documentação/cobrança).')
+  }
+  if (/dados_bancarios/.test(msg)) {
+    return new Error('Falta rodar o SQL 20261226_fp_dados_bancarios.sql no Supabase (dados bancários de quem recebe).')
   }
   if (/emitido_por/.test(msg) && /column|schema/i.test(msg)) {
     return new Error('Falta rodar o SQL 20261125c_fp_emitido_por.sql no Supabase (quem emitiu a programação).')
@@ -136,6 +146,8 @@ export function estadoParaLinhas(s: FpState): FpRows {
         recorrencia: 'mensal', a_cada_meses: 1, dia_inicio: null as number | null, dia_fim: null as number | null,
         mes_do_ano: null as number | null, data_inicio: null as string | null, data_fim: null as string | null,
         comeca_em: primeiroDia(t.start), termina_em: primeiroDia(t.end),
+        // Sem a coluna no banco, só envia quando há dado preenchido: o banco recusa e a tela avisa, sem perder calado.
+        ...(temColunaDadosBancarios || t.bankData ? { dados_bancarios: t.bankData || null } : {}),
       }
       if (r.type === 'once') {
         return { ...base, recorrencia: 'unica', data_inicio: r.dateFrom || r.dateTo || null, data_fim: r.dateTo || r.dateFrom || null, termina_em: null }
@@ -183,6 +195,7 @@ export async function carregarFinanceiroPessoal(): Promise<{ estado: FpState; li
   ])
   const testeBanco = await supabase.from('fp_contas').select('banco').limit(1)
   temColunaBanco = !testeBanco.error
+  temColunaDadosBancarios = !(await supabase.from('fp_tarefas').select('dados_bancarios').limit(1)).error
   const erro = res.find((r) => r.error)?.error
   if (erro) {
     const msg = String(erro.message || '')
@@ -241,6 +254,7 @@ export async function carregarFinanceiroPessoal(): Promise<{ estado: FpState; li
         paused: !!t.pausada,
         archived: !!t.arquivada,
         notes: String(t.instrucoes || ''),
+        bankData: (t.dados_bancarios as FpBankData) ?? null,
         docFileId: anexoTarefaDe.get(String(t.id)) ?? null,
         createdBy: (t.created_by as string) ?? null,
       }
