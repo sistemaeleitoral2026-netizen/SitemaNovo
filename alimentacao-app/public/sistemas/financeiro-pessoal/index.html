@@ -20,6 +20,8 @@
 <link rel="stylesheet" href="css/relatorios.css?v=2">
 <link rel="stylesheet" href="css/planilha.css?v=9">
 <link rel="stylesheet" href="css/visao-geral.css?v=4">
+<link rel="stylesheet" href="css/pagamentos-premium.css?v=7">
+<link rel="stylesheet" href="css/popups.css?v=2">
 </head>
 <body>
 <a class="skip-link" href="#mainContent">Ir para o conteúdo</a>
@@ -162,6 +164,7 @@
           <label class="select-ico"><svg class="i i-sm"><use href="#i-ph-calendar-blank"/></svg><select class="select" id="period" aria-label="Período"></select></label>
           <button type="button" class="btn" id="periodNow" hidden><svg class="i i-sm"><use href="#i-calendar"/></svg>Voltar ao mês atual</button>
           <button class="btn btn-primary" data-open="tx" id="headTxBtn"><svg class="i"><use href="#i-plus"/></svg>Lançamento</button>
+          <button type="button" class="btn btn-primary" data-open="task" data-admin-only id="headPayBtn" hidden><svg class="i"><use href="#i-plus"/></svg><span>Novo pagamento</span></button>
         </div>
       </header>
 
@@ -247,6 +250,7 @@
         <div class="block">
           <div class="block-head">
             <div class="seg-tabs" id="taskTabs" role="tablist" aria-label="Visualização"></div>
+            <button type="button" class="pgx-clear" id="tfClearTop">Limpar filtros</button>
             <button class="btn btn-primary btn-sm" data-open="task" data-admin-only id="taskNewBtn"><svg class="i i-sm"><use href="#i-plus"/></svg><span>Novo pagamento</span></button>
           </div>
           <div class="toolbar task-filters" id="taskFilters">
@@ -297,7 +301,7 @@
             </label>
             <label class="fx-field"><span>Tipo</span>
               <select class="select" id="fKind" aria-label="Tipo">
-                <option value="all">Todos</option>
+                <option value="all">Tipo: Todos</option>
                 <option value="income">Receitas</option>
                 <option value="expense">Despesas</option>
               </select>
@@ -312,7 +316,7 @@
             </label>
             <label class="fx-field"><span>Situação</span>
               <select class="select" id="fStatus" aria-label="Situação do lançamento">
-                <option value="all">Todas</option>
+                <option value="all">Situação: Todas</option>
                 <option value="done">Pago e recebido</option>
                 <option value="paid">Pago</option>
                 <option value="received">Recebido</option>
@@ -607,6 +611,7 @@
       <button type="button" class="icon-btn" data-close aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="modal-body">
       <input type="hidden" id="txId">
+            <div class="field full fp-sec"><h3><span>1.</span> <em>O lançamento</em></h3></div>
       <div class="field full">
         <div class="seg">
           <input type="radio" name="kind" id="kExp" value="expense" checked><label for="kExp">Despesa</label>
@@ -618,7 +623,9 @@
       <div class="field"><label for="txDate">Data</label><input class="input" id="txDate" type="date" required></div>
       <div class="field"><label for="txCat">Categoria</label><select class="select" id="txCat"></select></div>
       <div class="field"><label for="txAcc">Conta</label><select class="select" id="txAcc"></select></div>
+      <div class="field full fp-sec"><h3><span>2.</span> <em>Quem recebe ou paga</em></h3></div>
       <div class="field full"><label for="txPayee">Recebedor / pagador <span class="opt">(opcional)</span></label><input class="input" id="txPayee" maxlength="60" list="payeeList" placeholder="Pessoa ou empresa"></div>
+      <div class="field full fp-sec"><h3><span>3.</span> <em>Comprovante</em></h3></div>
       <div class="field full" id="txKeepReceipt" hidden data-removed="0">
         <label>Comprovante atual</label>
         <div class="upload has-file">
@@ -646,10 +653,11 @@
 
 <div class="modal-backdrop" id="modal-account">
   <form class="modal" role="dialog" aria-modal="true" aria-labelledby="aTitle" id="accForm">
-    <div class="modal-head"><h2 id="aTitle">Nova conta</h2>
+    <div class="modal-head"><div><h2 id="aTitle">Nova conta</h2><p>Cadastre o banco e o saldo inicial</p></div>
       <button type="button" class="icon-btn" data-close aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="modal-body">
       <input type="hidden" id="accId">
+      <div class="field full fp-sec"><h3><span>1.</span> <em>Banco</em></h3></div>
       <div class="field full"><label for="accBank">Banco</label>
         <select class="select" id="accBank">
           <option value="">Escolher pelo nome da conta</option>
@@ -657,6 +665,7 @@
           <option value="nubank">Nubank</option><option value="bradesco">Bradesco</option><option value="outro">Outro banco</option>
         </select></div>
       <div class="field full"><div class="bank-preview" id="accPreview"></div></div>
+      <div class="field full fp-sec"><h3><span>2.</span> <em>Dados da conta</em></h3></div>
       <div class="field full"><label for="accName">Nome da conta</label><input class="input" id="accName" required maxlength="40" placeholder="Ex.: Caixa, Banco Inter, Carteira"></div>
       <div class="field"><label for="accType">Tipo</label>
         <select class="select" id="accType"><option>Conta corrente</option><option>Poupança</option><option>Conta digital</option><option>Dinheiro em espécie</option></select></div>
@@ -670,12 +679,14 @@
 <!-- Informar saldo da conta -->
 <div class="modal-backdrop" id="modal-acccheck">
   <form class="modal" role="dialog" aria-modal="true" aria-labelledby="acTitle" id="accCheckForm">
-    <div class="modal-head"><h2 id="acTitle">Informar saldo da conta</h2>
+    <div class="modal-head"><div><h2 id="acTitle">Informar saldo da conta</h2><p>Registre o saldo real conferido no banco</p></div>
       <button type="button" class="icon-btn" data-close aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="modal-body">
+      <div class="field full fp-sec"><h3><span>1.</span> <em>Conta e momento</em></h3></div>
       <div class="field full"><label for="acAcc">Conta</label><select class="select" id="acAcc" required></select></div>
       <div class="field"><label for="acDate">Data</label><input class="input" id="acDate" type="date" required></div>
       <div class="field"><label for="acTime">Hora</label><input class="input" id="acTime" type="time" required></div>
+      <div class="field full fp-sec"><h3><span>2.</span> <em>Saldo conferido</em></h3></div>
       <div class="field"><label for="acBal">Saldo no banco (R$) <span class="opt">— negativo: digite -</span></label><input class="input num money" id="acBal" required type="text" inputmode="numeric" autocomplete="off" data-money data-negative placeholder="0,00"></div>
       <div class="field"><label for="acBy">Responsável</label><input class="input" id="acBy" required maxlength="40" list="peopleList" placeholder="Quem conferiu"></div>
       <div class="field full"><div class="calc-box" id="acCalc"></div></div>
@@ -686,14 +697,16 @@
 
 <div class="modal-backdrop" id="modal-invest">
   <form class="modal" role="dialog" aria-modal="true" aria-labelledby="iTitle" id="invForm">
-    <div class="modal-head"><h2 id="iTitle">Nova aplicação</h2>
+    <div class="modal-head"><div><h2 id="iTitle">Nova aplicação</h2><p>Cadastre onde o dinheiro está aplicado</p></div>
       <button type="button" class="icon-btn" data-close aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="modal-body">
       <input type="hidden" id="invId">
+      <div class="field full fp-sec"><h3><span>1.</span> <em>A aplicação</em></h3></div>
       <div class="field full"><label for="invAcc">Em qual conta (banco) está</label><select class="select" id="invAcc" required></select></div>
       <div class="field full"><label for="invName">Nome do investimento</label><input class="input" id="invName" required maxlength="50" placeholder="Ex.: CDB liquidez diária, Tesouro Selic 2029"></div>
       <div class="field"><label for="invType">Tipo</label>
         <select class="select" id="invType"><option>CDB</option><option>Poupança</option><option>Tesouro Direto</option><option>LCI / LCA</option><option>Renda fixa</option><option>Fundos</option><option>Ações</option><option>Previdência</option><option>Outro</option></select></div>
+      <div class="field full fp-sec" data-inv-new><h3><span>2.</span> <em>Saldo atual</em></h3></div>
       <div class="field" data-inv-new><label for="invAmount">Saldo atual (R$)</label><input class="input num money" id="invAmount" type="text" inputmode="numeric" autocomplete="off" data-money placeholder="0,00"></div>
       <div class="field full" data-inv-new><label for="invBy">Responsável</label><input class="input" id="invBy" maxlength="40" list="peopleList" placeholder="Quem conferiu o saldo"></div>
     </div>
@@ -703,12 +716,14 @@
 
 <div class="modal-backdrop" id="modal-snap">
   <form class="modal" role="dialog" aria-modal="true" aria-labelledby="sTitle" id="snapForm">
-    <div class="modal-head"><h2 id="sTitle">Atualizar saldo da aplicação</h2>
+    <div class="modal-head"><div><h2 id="sTitle">Atualizar saldo da aplicação</h2><p>Registre o saldo conferido hoje</p></div>
       <button type="button" class="icon-btn" data-close aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="modal-body">
+      <div class="field full fp-sec"><h3><span>1.</span> <em>Aplicação</em></h3></div>
       <div class="field full"><label for="snapInv">Aplicação</label><select class="select" id="snapInv" required></select></div>
       <div class="field"><label for="snapDate">Data da verificação</label><input class="input" id="snapDate" type="date" required></div>
       <div class="field"><label for="snapTime">Hora da verificação</label><input class="input" id="snapTime" type="time" required></div>
+      <div class="field full fp-sec"><h3><span>2.</span> <em>Verificação</em></h3></div>
       <div class="field"><label for="snapBal">Saldo verificado (R$)</label><input class="input num money" id="snapBal" required type="text" inputmode="numeric" autocomplete="off" data-money placeholder="0,00"></div>
       <div class="field"><label for="snapBy">Verificado por</label><input class="input" id="snapBy" required maxlength="40" readonly tabindex="-1" aria-describedby="snapEditorHint"></div>
       <div class="field full"><p class="field-hint" id="snapEditorHint">O editor conectado ficará registrado nesta verificação.</p></div>
@@ -719,11 +734,13 @@
 </div>
 <div class="modal-backdrop" id="modal-snapbatch">
   <form class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="sbTitle" id="snapBatchForm">
-    <div class="modal-head"><h2 id="sbTitle">Atualizar saldos (em lote)</h2>
+    <div class="modal-head"><div><h2 id="sbTitle">Atualizar saldos (em lote)</h2><p>Confira várias aplicações de uma vez</p></div>
       <button type="button" class="icon-btn" data-close aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="modal-body">
+      <div class="field full fp-sec"><h3><span>1.</span> <em>Quando conferiu</em></h3></div>
       <div class="field"><label for="sbDate">Data da verificação</label><input class="input" id="sbDate" type="date" required></div>
       <div class="field"><label for="sbTime">Hora da verificação</label><input class="input" id="sbTime" type="time" required></div>
+      <div class="field full fp-sec"><h3><span>2.</span> <em>Saldos</em></h3></div>
       <div class="field full"><p class="field-hint">Preencha só as aplicações que você conferiu. As vazias ficam como estão.</p></div>
       <div class="field full"><div class="sb-list" id="sbList"></div></div>
     </div>
@@ -739,35 +756,14 @@
       <input type="hidden" id="tkId">
       <!-- O tipo vem do menu de origem; não é escolhido novamente no formulário. -->
       <input type="hidden" id="tkKind" value="pagamento">
+      <div class="field full fp-sec"><h3><span>1.</span> <em id="tkSec1">O pagamento</em></h3></div>
       <div class="field full"><label for="tkName" id="tkNameLabel">O que precisa ser pago</label><input class="input" id="tkName" required maxlength="80" placeholder="Ex.: Netflix, Aluguel, Conta de luz"></div>
-
-      <!-- Pessoa: rótulo muda por tipo (recebe / responsável / cobrado) -->
-      <div class="field full">
-        <label for="tkPerson" id="tkPersonLabel">Quem recebe</label>
-        <input class="input" id="tkPerson" maxlength="60" list="payeeList" placeholder="Nome de quem recebe o pagamento" required autocomplete="off">
-        <p class="field-hint" id="tkPersonHint" hidden>Pode escolher o nome de quem está logado na lista ou digitar outro.</p>
-      </div>
-
-      <!-- Pagamento -->
+      <div class="field" data-tk-kind="pagamento"><label for="tkAmount">Valor previsto (R$)</label><input class="input num money" id="tkAmount" type="text" inputmode="numeric" autocomplete="off" data-money placeholder="0,00"></div>
+      <div class="field field-check fp-switch-field" data-tk-kind="pagamento"><label class="check"><input type="checkbox" id="tkVaries"> O valor muda todo mês</label></div>
+      <div class="field" data-tk-kind="cobranca"><label for="tkChargeAmount">Valor a receber (R$)</label><input class="input num money" id="tkChargeAmount" type="text" inputmode="numeric" autocomplete="off" data-money placeholder="0,00"></div>
       <div class="field" data-tk-kind="pagamento"><label for="tkCat">Categoria</label><select class="select" id="tkCat"></select></div>
       <div class="field" data-tk-kind="pagamento"><label for="tkAcc">Conta sugerida</label><select class="select" id="tkAcc"></select></div>
-      <div class="field" data-tk-kind="pagamento"><label for="tkAmount">Valor previsto (R$)</label><input class="input num money" id="tkAmount" type="text" inputmode="numeric" autocomplete="off" data-money placeholder="0,00"></div>
-      <div class="field field-check" data-tk-kind="pagamento"><label class="check"><input type="checkbox" id="tkVaries"> Valor varia todo mês</label></div>
-
-      <div class="field full" data-tk-kind="pagamento">
-        <label class="check"><input type="checkbox" id="tkHasBank" aria-controls="tkBankFields"> Informar dados bancários de quem vai receber</label>
-        <div class="fp-bank-grid" id="tkBankFields" hidden>
-          <div class="field full"><label for="tkPix">Chave Pix</label><input class="input" id="tkPix" maxlength="120" autocomplete="off" placeholder="CPF, CNPJ, celular, e-mail ou chave aleatória"></div>
-          <div class="field"><label for="tkBankName">Banco</label><input class="input" id="tkBankName" maxlength="40" autocomplete="off" placeholder="Ex.: Caixa, Nubank"></div>
-          <div class="field"><label for="tkAccountType">Tipo de conta</label><select class="select" id="tkAccountType"><option value="">Não informar</option><option>Corrente</option><option>Poupança</option><option>Pagamento</option></select></div>
-          <div class="field"><label for="tkAgency">Agência</label><input class="input" id="tkAgency" maxlength="12" autocomplete="off" inputmode="numeric"></div>
-          <div class="field"><label for="tkAccountNo">Conta</label><input class="input" id="tkAccountNo" maxlength="20" autocomplete="off" inputmode="numeric" placeholder="Com o dígito"></div>
-          <div class="field"><label for="tkHolder">Titular</label><input class="input" id="tkHolder" maxlength="60" autocomplete="off"></div>
-          <div class="field"><label for="tkHolderDoc">CPF/CNPJ do titular</label><input class="input" id="tkHolderDoc" maxlength="20" autocomplete="off"></div>
-        </div>
-      </div>
-
-      <!-- Documentação -->
+      <div class="field" data-tk-kind="cobranca"><label for="tkChargeAcc">Conta que vai receber</label><select class="select" id="tkChargeAcc"></select></div>
       <div class="field" data-tk-kind="documentacao"><label for="tkDocCreated">Data do cadastro</label><input class="input" id="tkDocCreated" type="date" readonly tabindex="-1" title="Preenchida automaticamente"></div>
       <div class="field full" data-tk-kind="documentacao" id="tkKeepDoc" hidden data-removed="0">
         <label>Documento já anexado</label>
@@ -780,19 +776,36 @@
         </div>
       </div>
       <div class="field full" data-tk-kind="documentacao"><label>Anexar documento <span class="opt">(opcional)</span></label><div class="upload" data-upload="taskDoc"></div></div>
-
-      <!-- Cobrança -->
-      <div class="field" data-tk-kind="cobranca"><label for="tkChargeAmount">Valor a receber (R$)</label><input class="input num money" id="tkChargeAmount" type="text" inputmode="numeric" autocomplete="off" data-money placeholder="0,00"></div>
-      <div class="field" data-tk-kind="cobranca"><label for="tkChargeAcc">Conta que vai receber</label><select class="select" id="tkChargeAcc"></select></div>
-
-      <!-- Programação progressiva: ocultada em documentação, que continua com prazo único. -->
-      <div class="field full tk-program-title" data-tk-when>
-        <span class="tk-program-icon"><svg class="i"><use href="#i-calendar-clock"/></svg></span>
-        <span><strong id="tkProgramTitle">Programação do pagamento</strong><small>Defina quando este compromisso deve aparecer</small></span>
+      <div class="field full fp-sec"><h3><span>2.</span> <em id="tkSec2">Quem recebe</em></h3></div>
+      <div class="field full">
+        <label for="tkPerson" id="tkPersonLabel">Quem recebe</label>
+        <input class="input" id="tkPerson" maxlength="60" list="payeeList" placeholder="Nome de quem recebe o pagamento" required autocomplete="off">
+        <p class="field-hint" id="tkPersonHint" hidden>Pode escolher o nome de quem está logado na lista ou digitar outro.</p>
       </div>
+
+      <div class="field full" data-tk-kind="pagamento">
+        <label class="check"><input type="checkbox" id="tkHasBank" aria-controls="tkBankFields"><span>Adicionar dados para pagamento<small>Chave Pix ou conta bancária de quem vai receber</small></span></label>
+        <div class="fp-bank-grid" id="tkBankFields" hidden>
+          <div class="field full"><div class="seg" role="group" aria-label="Forma de recebimento">
+            <input type="radio" name="tkBankMode" id="tkModePix" value="pix" checked><label for="tkModePix">Chave Pix</label>
+            <input type="radio" name="tkBankMode" id="tkModeBank" value="bank"><label for="tkModeBank">Conta bancária</label>
+          </div></div>
+          <div class="field full" data-bank="pix"><label for="tkPix">Chave Pix</label><input class="input" id="tkPix" maxlength="120" autocomplete="off" placeholder="CPF, CNPJ, celular, e-mail ou chave aleatória"></div>
+          <div class="field" data-bank="bank"><label for="tkBankName">Banco</label><input class="input" id="tkBankName" maxlength="40" autocomplete="off" placeholder="Ex.: Caixa, Nubank"></div>
+          <div class="field" data-bank="bank"><label for="tkAccountType">Tipo de conta</label><select class="select" id="tkAccountType"><option value="">Não informar</option><option>Corrente</option><option>Poupança</option><option>Pagamento</option></select></div>
+          <div class="field" data-bank="bank"><label for="tkAgency">Agência</label><input class="input" id="tkAgency" maxlength="12" autocomplete="off" inputmode="numeric"></div>
+          <div class="field" data-bank="bank"><label for="tkAccountNo">Conta</label><input class="input" id="tkAccountNo" maxlength="20" autocomplete="off" inputmode="numeric" placeholder="Com o dígito"></div>
+          <div class="field"><label for="tkHolder">Titular <span class="opt">(opcional)</span></label><input class="input" id="tkHolder" maxlength="60" autocomplete="off"></div>
+          <div class="field"><label for="tkHolderDoc">CPF/CNPJ do titular <span class="opt">(opcional)</span></label><input class="input" id="tkHolderDoc" maxlength="20" autocomplete="off"></div>
+        </div>
+      </div>
+      <!-- Programação progressiva: ocultada em documentação, que continua com prazo único. -->
+      <div class="field full fp-sec"><h3><span>3.</span> <em id="tkProgramTitle">Quando pagar</em></h3></div>
       <div class="field full" data-tk-when><label for="tkRepeat">Com que frequência será pago?</label>
         <select class="select" id="tkRepeat">
           <option value="monthly">Todo mês</option>
+          <option value="monthly-2">A cada 2 meses</option>
+          <option value="monthly-3">A cada 3 meses</option>
           <option value="weekly">Toda semana</option>
           <option value="yearly">Todo ano</option>
           <option value="once">Uma única vez</option>
@@ -820,9 +833,11 @@
       <div class="field" data-tk="once"><label for="tkDateTo" id="tkDateToLabel">Até (vencimento)</label><input class="input" id="tkDateTo" type="date"></div>
 
       <div class="field full"><label for="tkNotes" id="tkNotesLabel">Instruções para quem vai pagar <span class="opt">(opcional)</span></label><textarea class="input textarea" id="tkNotes" maxlength="300" rows="2" placeholder="Detalhes para quem for executar"></textarea></div>
-      <div class="field full tk-summary-field"><label>Resumo da programação</label><div class="summary" id="tkSummary"></div></div>
+      <div class="field full tk-summary-field"><label>Resumo</label><div class="summary" id="tkSummary"></div></div>
     </div>
-    <div class="modal-foot"><button type="button" class="btn" data-close>Cancelar</button><button type="submit" class="btn btn-primary" id="tkSubmit">Criar programação</button></div>
+    <div class="fp-success" id="tkSuccess" hidden><div class="fp-success-ico"><svg class="i"><use href="#i-check"/></svg></div><h3 id="tkSuccessTitle"></h3><p id="tkSuccessText"></p></div>
+    <div class="modal-foot" id="tkSuccessFoot" hidden><button type="button" class="btn" data-close>Fechar</button><button type="button" class="btn btn-primary" id="tkAnother">Cadastrar outro</button></div>
+    <div class="modal-foot" id="tkFoot"><button type="button" class="btn" data-close>Cancelar</button><button type="submit" class="btn btn-primary" id="tkSubmit">Cadastrar</button></div>
   </form>
 </div>
 
@@ -831,31 +846,28 @@
   <form class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="pyTitle" aria-describedby="payEffect" id="payForm">
     <div class="modal-head"><div><h2 id="pyTitle">Lançar pagamento</h2><p id="pySubtitle">Informe os dados do pagamento realizado</p></div>
       <button type="button" class="icon-btn" data-close aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></div>
-    <div class="pay-head" id="payHead"></div>
-    <div class="pay-effect" id="payEffect" role="note"></div>
     <div class="modal-body">
+      <div class="pay-head field full" id="payHead"></div>
+      <div class="pay-effect field full" id="payEffect" role="note"></div>
       <input type="hidden" id="pyTask"><input type="hidden" id="pyPeriod"><input type="hidden" id="pyMode" value="pagamento">
 
-      <!-- Pagamento -->
+      <div class="field full fp-sec" data-py="pagamento cobranca"><h3><span>1.</span> <em>Valor e conta</em></h3></div>
       <div class="field" data-py="pagamento"><label for="pyAmount">Valor pago</label><div class="pay-money-input"><span aria-hidden="true">R$</span><input class="input num money" id="pyAmount" type="text" inputmode="numeric" autocomplete="off" data-money placeholder="0,00"></div></div>
       <div class="field" data-py="pagamento"><label for="pyAcc">Conta de onde saiu</label><select class="select" id="pyAcc"></select></div>
-      <div class="field" data-py="pagamento"><label for="pyPayee">Quem recebeu</label><input class="input" id="pyPayee" maxlength="60" list="payeeList"></div>
-      <div class="field" data-py="pagamento"><label for="pyTime">Hora</label><input class="input" id="pyTime" type="time"></div>
-      <div class="field full" data-py="pagamento"><label>Comprovante bancário <span class="opt">(se tiver)</span></label><div class="upload" data-upload="pay"></div></div>
-
-      <!-- Cobrança (campos próprios) -->
       <div class="field" data-py="cobranca"><label for="pyChargeAmount">Valor recebido</label><div class="pay-money-input"><span aria-hidden="true">R$</span><input class="input num money" id="pyChargeAmount" type="text" inputmode="numeric" autocomplete="off" data-money placeholder="0,00"></div></div>
       <div class="field" data-py="cobranca"><label for="pyChargeAcc">Conta que recebeu</label><select class="select" id="pyChargeAcc"></select></div>
+      <div class="field full fp-sec" data-py="pagamento cobranca"><h3><span>2.</span> <em id="pySec2">Quem recebeu</em></h3></div>
+      <div class="field" data-py="pagamento"><label for="pyPayee">Quem recebeu</label><input class="input" id="pyPayee" maxlength="60" list="payeeList"></div>
       <div class="field" data-py="cobranca"><label for="pyChargeTo">Recebido de</label><input class="input" id="pyChargeTo" maxlength="60" list="payeeList"></div>
-      <div class="field" data-py="cobranca"><label for="pyChargeTime">Hora</label><input class="input" id="pyChargeTime" type="time"></div>
-      <div class="field full" data-py="cobranca"><label>Comprovante <span class="opt">(se tiver)</span></label><div class="upload" data-upload="charge"></div></div>
-
-      <!-- Documentação -->
-      <div class="field full" data-py="documentacao" hidden><label>Documento / comprovante <span class="opt">(se tiver)</span></label><div class="upload" data-upload="doc"></div></div>
-
-      <!-- Comum -->
+      <div class="field full fp-sec"><h3><span>3.</span> <em id="pySec3">Quando</em></h3></div>
       <div class="field"><label for="pyDate" id="pyDateLabel">Data</label><input class="input" id="pyDate" type="date" required></div>
+      <div class="field" data-py="pagamento"><label for="pyTime">Hora</label><input class="input" id="pyTime" type="time"></div>
+      <div class="field" data-py="cobranca"><label for="pyChargeTime">Hora</label><input class="input" id="pyChargeTime" type="time"></div>
       <div class="field"><label for="pyBy" id="pyByLabel">Pago por</label><input class="input" id="pyBy" required maxlength="40" readonly tabindex="-1" autocomplete="off"></div>
+      <div class="field full fp-sec"><h3><span>4.</span> <em>Comprovante</em></h3></div>
+      <div class="field full" data-py="pagamento"><label>Comprovante bancário <span class="opt">(se tiver)</span></label><div class="upload" data-upload="pay"></div></div>
+      <div class="field full" data-py="cobranca"><label>Comprovante <span class="opt">(se tiver)</span></label><div class="upload" data-upload="charge"></div></div>
+      <div class="field full" data-py="documentacao" hidden><label>Documento / comprovante <span class="opt">(se tiver)</span></label><div class="upload" data-upload="doc"></div></div>
       <div class="field full"><label for="pyNote">Observação <span class="opt">(opcional)</span></label><input class="input" id="pyNote" maxlength="200" placeholder="Detalhe opcional"></div>
     </div>
     <div class="modal-foot"><button type="button" class="btn" data-close>Cancelar</button><button type="submit" class="btn btn-primary" id="pySubmit"><svg class="i i-sm"><use href="#i-check"/></svg>Confirmar</button></div>
@@ -880,6 +892,6 @@
 <datalist id="payeeList"></datalist>
 
 <script src="js/comprovantes.js"></script>
-<script src="js/app.js?v=87"></script>
+<script src="js/app.js?v=91"></script>
 </body>
 </html>

@@ -1270,9 +1270,14 @@
         <button type="button" class="fp-pay-btn is-ghost" data-copy="${esc(d.pix || bankText(d))}">${d.pix ? 'Copiar Pix' : 'Copiar dados'}</button></div>
       <dl>${bankRows(d).map(([label, v]) => `<div><dt>${label}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
     </div>` : '');
+  /* Pix ou conta bancária, nunca os dois */
+  const bankMode = () => ($('#tkModeBank').checked ? 'bank' : 'pix');
+  const BANK_ONLY = { pix: ['pix'], bank: ['bank', 'agency', 'account', 'accountType'] };
   function syncBankFields() {
     $('#tkBankFields').hidden = !$('#tkHasBank').checked;
+    $$('#tkBankFields [data-bank]').forEach(el => { el.hidden = el.dataset.bank !== bankMode(); });
   }
+  $$('input[name="tkBankMode"]').forEach(el => el.addEventListener('change', syncBankFields));
   $('#tkHasBank')?.addEventListener('change', syncBankFields);
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-copy]');
@@ -1543,38 +1548,58 @@
     return list.slice(start, start + TASK_PAGE);
   }
 
+  /* Pagamentos: atrasos agrupados num único aviso que abre e fecha */
+  let dueListOpen = true;
+  function renderPayAlert(el) {
+    const kind = taskView, isDoc = kind === 'documentacao';
+    const uniq = list => list.filter((o, i, arr) => arr.findIndex(x => x.key === o.key) === i)
+      .filter(o => taskKind(o.task) === kind && !o.done && o.status !== 'dispensada')
+      .sort((a, b) => a.to.localeCompare(b.to) || a.task.title.localeCompare(b.task.title, 'pt-BR'));
+    const docs = isDoc ? state.tasks.filter(t => !t.archived && taskKind(t) === kind).map(docOccurrence).filter(Boolean) : [];
+    const late = uniq(isDoc ? docs : pendingNow()).filter(o => o.status === 'atrasada');
+    const soon = isDoc ? docs.filter(o => o.to >= todayISO() && daysBetween(todayISO(), o.to) <= 7) : [...pendingNow(), ...upcoming(7)];
+    const list = late.length ? late : uniq(soon);
+    if (!list.length) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    const n = list.length, total = list.reduce((s, o) => s + (o.task.expected || 0), 0);
+    const vars = list.filter(o => o.task.expected == null).length;
+    const days = late.map(o => daysBetween(o.to, todayISO()));
+    const min = Math.min(...days), max = Math.max(...days);
+    const plural = (c, s, p) => `${c} ${c === 1 ? s : p}`;
+    const [one, many] = { pagamento: ['pagamento', 'pagamentos'], cobranca: ['cobrança', 'cobranças'], documentacao: ['pendência', 'pendências'] }[kind];
+    const title = late.length
+      ? `Atenção: ${plural(n, one, many)} em atraso`
+      : `${plural(n, `${one} vence`, `${many} vencem`)} nos próximos dias`;
+    const sub = [late.length ? (min === max ? `Atraso de ${plural(max, 'dia', 'dias')}.` : `Atrasos de ${min} a ${max} dias.`) : '',
+      vars && !isDoc ? `${plural(vars, 'conta de valor variável', 'contas de valor variável')} fora da soma.` : ''].filter(Boolean).join(' ');
+    el.innerHTML = `<div class="pgx-alert ${late.length ? '' : 'is-soon'} ${dueListOpen ? 'is-open' : ''}">
+      <button type="button" class="pgx-alert-bar" data-due-toggle aria-expanded="${dueListOpen}">
+        <span class="pgx-alert-ico">${icon('info', 'i-sm')}</span>
+        <span class="pgx-alert-txt"><strong>${title}${total ? ` somando <span class="num">${money(total)}</span>` : ''}</strong><small>${sub}</small></span>
+        <span class="pgx-alert-more"><span>${dueListOpen ? 'Ocultar detalhes' : 'Ver detalhes'}</span>${icon('chevron-down', 'i-sm')}</span>
+      </button>
+      <div class="pgx-alert-body"><table class="pgx-alert-table">
+        <thead><tr><th>${late.length ? 'Atraso' : 'Prazo'}</th><th>${{ pagamento: 'Conta / dívida', cobranca: 'Cobrança', documentacao: 'Pendência' }[kind]}</th><th>Vencimento</th><th class="t-right">${isDoc ? 'Responsável' : 'Valor (R$)'}</th><th>Ação rápida</th></tr></thead>
+        <tbody>${list.map(o => `<tr>
+          <td class="pgx-late">${late.length ? plural(daysBetween(o.to, todayISO()), 'dia', 'dias') : esc(dueText(o))}</td>
+          <td class="pgx-name">${esc(o.task.title)}</td>
+          <td class="pgx-date">${+o.to.slice(8)} de ${MONTHS_FULL[+o.to.slice(5, 7) - 1].toLowerCase()}</td>
+          <td class="pgx-val num">${isDoc ? esc(o.task.docOwner || '—') : o.task.expected != null ? money(o.task.expected) : 'Variável'}</td>
+          <td class="pgx-act">${launchBtn(o)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>
+    </div>`;
+  }
+  $('#taskDueBanner')?.addEventListener('click', e => {
+    if (!e.target.closest('[data-due-toggle]')) return;
+    dueListOpen = !dueListOpen;
+    renderPayAlert($('#taskDueBanner'));
+  });
+
   function renderDueBanner() {
     const el = $('#taskDueBanner');
     if (!el) return;
-    const list = [...pendingNow(), ...upcoming(7)]
-      .filter((o, i, arr) => arr.findIndex(x => x.key === o.key) === i)
-      .filter(o => taskKind(o.task) === taskView)
-      .filter(o => OPEN.includes(o.status) || o.status === 'futura')
-      .sort((a, b) => a.to.localeCompare(b.to) || a.from.localeCompare(b.from))
-      .slice(0, 4);
-    if (!list.length) { el.hidden = true; el.innerHTML = ''; return; }
-    el.hidden = false;
-    const first = list[0];
-    const late = list.filter(o => o.status === 'atrasada').length;
-    const strip = `<div class="fx-due-strip ${late || first.status === 'hoje' ? 'is-late' : ''}">${icon('info', 'i-sm')}
-      <span><b>${late ? `${late} atrasado${late === 1 ? '' : 's'}` : `${list.length} prazo${list.length === 1 ? '' : 's'} próximo${list.length === 1 ? '' : 's'}`}</b> · ${esc(first.task.title)} — ${esc(occNote(first))}</span>
-      ${launchBtn(first)}</div>`;
-    el.innerHTML = strip + list.map(o => {
-      const kind = taskKind(o.task);
-      const urgent = o.status === 'atrasada' || o.status === 'hoje';
-      const soon = o.status === 'aberta' && daysBetween(todayISO(), o.to) <= 3;
-      const cls = urgent ? 'due-banner is-late' : soon ? 'due-banner is-soon' : 'due-banner';
-      const valor = kind === 'documentacao' ? ''
-        : o.task.expected != null ? money(o.task.expected)
-        : (lastPaidAmount(o.task.id) != null ? `≈ último ${money(lastPaidAmount(o.task.id))}` : 'valor variável');
-      return `<div class="${cls}">
-        <div class="due-banner-main">
-          ${icon('info', 'due-ico')}<strong>${esc(dueHeadline(o))}</strong>
-          <span class="due-banner-meta">— ${esc(KIND_LABEL[kind])}${valor ? ` · ${valor}` : ''} · ${o.from === o.to ? `dia ${+o.to.slice(8)} de ${MONTHS_FULL[+o.to.slice(5, 7) - 1].toLowerCase()}` : windowLabel(o)}</span>
-        </div>
-        <div class="due-banner-actions">${launchBtn(o)}</div>
-      </div>`;
-    }).join('');
+    renderPayAlert(el);
   }
 
   const statusTag = s => `<span class="tag st-${s}">${STATUS_LABEL[s]}</span>`;
@@ -1783,8 +1808,8 @@
         ${isDoc ? '' : `<td class="sheet-cell t-right occ-val">${valueCell(o, true)}</td>`}
         ${isDoc ? '' : `<td class="sheet-cell occ-month">${monthLabel(o.period)}</td>`}
         <td class="sheet-cell occ-due"><strong>${windowLabel(o)}</strong><div class="sheet-due">${esc(occNote(o))}</div></td>
-        <td class="sheet-cell">${statusTag(o.status)}</td>
-        ${isDoc ? `<td class="sheet-cell">${docAnexoCell(t)}</td>` : ''}
+        <td class="sheet-cell occ-status">${statusTag(o.status)}</td>
+        ${isDoc ? `<td class="sheet-cell occ-anexo">${docAnexoCell(t)}</td>` : ''}
         <td class="sheet-cell occ-issuer">${esc(taskIssuer(t)) || '—'}</td>
         <td class="sheet-cell"><div class="sheet-actions">${occActions(o)}${adminTaskActions(t)}</div></td>
       </tr>`;
@@ -1964,6 +1989,8 @@
     $('#tfMore').hidden = isDoc;
     $('#taskFilters').classList.toggle('is-doc', isDoc);
     $('#tfFreqField').hidden = taskTab === 'once';
+    [['#tfStatus', 'Situação', 'Todas'], ['#tfFreq', 'Frequência', 'Todas'], ['#tfValor', 'Valor', 'Todos'], ['#tfState', 'Cadastro', 'Todos']]
+      .forEach(([id, name, all]) => { const o = $(id)?.options[0]; if (o) o.textContent = `${name}: ${all}`; });
     $('#taskNewBtn span').textContent = NEW_LABEL[kind];
     $('#tq').placeholder = isDoc ? 'Buscar pendência ou responsável...' : 'Buscar conta, pessoa ou conta bancária...';
     const counts = isDoc ? {} : {
@@ -2064,7 +2091,9 @@
   }
 
   /* ---------- Formulário de programação (admin) ---------- */
-  function taskFormType() { return $('#tkRepeat')?.value || 'monthly'; }
+  function taskFormRepeat() { return $('#tkRepeat')?.value || 'monthly'; }
+  function taskFormType() { return taskFormRepeat().split('-')[0]; }
+  function taskFormEvery() { return Number($('#tkRepeat').value.split('-')[1]) || 1; }
   function taskFormKind() {
     const v = $('#tkKind')?.value;
     return v === 'documentacao' || v === 'cobranca' ? v : 'pagamento';
@@ -2113,6 +2142,8 @@
       const allowed = (el.getAttribute('data-tk-kind') || '').split(/\s+/);
       el.hidden = !allowed.includes(kind);
     });
+    // A caixa do documento já salvo só aparece quando há arquivo
+    if ($('#tkKeepDoc') && !$('#tkKeepDoc').dataset.receiptId) $('#tkKeepDoc').hidden = true;
     $$('[data-tk-when]').forEach(el => { el.hidden = isDoc; });
     $$('[data-tk="rec"]').forEach(el => { el.hidden = isDoc || type === 'once'; });
     $$('[data-tk="once"]').forEach(el => { el.hidden = !(isDoc || type === 'once'); });
@@ -2135,7 +2166,9 @@
     // Documentação: lista de pessoas (inclui logado). Pagamento/Cobrança: recebedores.
     $('#tkPerson').setAttribute('list', isDoc ? 'peopleList' : 'payeeList');
     $('#tkPersonHint').hidden = !isDoc;
-    $('#tkProgramTitle').textContent = kind === 'cobranca' ? 'Programação da cobrança' : 'Programação do pagamento';
+    $('#tkSec1').textContent = kind === 'cobranca' ? 'A cobrança' : isDoc ? 'A pendência' : 'O pagamento';
+    $('#tkSec2').textContent = f.person;
+    $('#tkProgramTitle').textContent = isDoc ? 'Prazo' : kind === 'cobranca' ? 'Quando cobrar' : 'Quando pagar';
     $('#tkRepeat').previousElementSibling.textContent = kind === 'cobranca' ? 'Com que frequência será cobrado?' : 'Com que frequência será pago?';
     $('#tkDayLabel').textContent = kind === 'cobranca' ? 'Quando deve cobrar?' : 'Quando deve pagar?';
     $('#tkMonthDayLabel').textContent = fixedDay ? 'Dia do mês' : 'Período do mês';
@@ -2162,7 +2195,7 @@
       const days = df === dt
         ? `todo dia ${String(df).padStart(2, '0')}`
         : `entre os dias ${String(Math.min(df, dt)).padStart(2, '0')} e ${String(Math.max(df, dt)).padStart(2, '0')}`;
-      const cadence = type === 'yearly' ? `${days} de ${monthName} de cada ano` : `${days} de cada mês`;
+      const cadence = type === 'yearly' ? `${days} de ${monthName} de cada ano` : taskFormEvery() > 1 ? `a cada ${taskFormEvery()} meses, ${days}` : `${days} de cada mês`;
       const st = $('#tkStart').value, en = $('#tkEnd').value;
       timing = `${cadence}${st ? `, a partir de ${monthLabel(st).toLowerCase()}` : ''}, ${en ? `até ${monthLabel(en).toLowerCase()}` : 'sem data de término'}`;
     } else if (!isDoc && type === 'weekly') {
@@ -2209,7 +2242,8 @@
       : kind === 'documentacao'
         ? 'Cadastre somente a pendência, o responsável e o prazo final'
         : 'Cadastre somente os dados da conta que deverá ser paga';
-    $('#tkSubmit').textContent = t ? 'Salvar alterações' : 'Cadastrar';
+    $('#tkSubmit').textContent = t ? 'Salvar alterações' : kind === 'cobranca' ? 'Cadastrar cobrança' : kind === 'documentacao' ? 'Cadastrar pendência' : 'Cadastrar pagamento';
+    showTaskSuccess(false);
     $('#tkCat').innerHTML = CATEGORIES.expense.map(c => `<option>${c}</option>`).join('');
     $('#tkMonth').innerHTML = MONTHS_FULL.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
     const dayOptions = Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${String(i + 1).padStart(2, '0')}</option>`).join('');
@@ -2231,8 +2265,10 @@
     $('#tkDocCreated').value = (t?.createdAt && String(t.createdAt).slice(0, 10)) || todayISO();
     setMoney('#tkChargeAmount', kind === 'cobranca' ? t?.expected : null);
     $('#tkChargeAcc').value = kind === 'cobranca' ? (t?.account || '') : '';
+    const every = r.type === 'monthly' && r.every > 1 ? r.every : 1;
+    if (every > 1 && !$(`#tkRepeat option[value="monthly-${every}"]`)) $('#tkRepeat').add(new Option(`A cada ${every} meses`, `monthly-${every}`), 1);
     $('#tkRepeat').value = kind === 'documentacao' ? 'once'
-      : r.type === 'weekly' ? 'weekly' : r.type === 'yearly' ? 'yearly' : r.type === 'once' ? 'once' : 'monthly';
+      : r.type === 'weekly' ? 'weekly' : r.type === 'yearly' ? 'yearly' : r.type === 'once' ? 'once' : every > 1 ? `monthly-${every}` : 'monthly';
     $('#tkMonth').value = r.month || (+currentMonth().slice(5));
     $('#tkWeekday').value = r.dayOfWeek ?? 1;
     $('#tkDayFrom').value = r.dayFrom || 1;
@@ -2249,6 +2285,7 @@
     $('#tkNotes').value = t?.notes || '';
     $('#tkHasBank').checked = kind === 'pagamento' && bankRows(t?.bankData).length > 0;
     BANK_FIELDS.forEach(([key, , sel]) => { $(sel).value = t?.bankData?.[key] || ''; });
+    $(t?.bankData && !t.bankData.pix && t.bankData.account ? '#tkModeBank' : '#tkModePix').checked = true;
     syncBankFields();
     uploads.taskDoc?.reset();
     const keepDoc = $('#tkKeepDoc');
@@ -2259,6 +2296,7 @@
       keepDoc.querySelector('[data-tk-doc-name]')?.replaceChildren(
         document.createTextNode(t?.docFileId ? 'Documento já anexado' : ''),
       );
+      showSavedProof(keepDoc, kind === 'documentacao' ? t?.docFileId : null);
     }
     updateTaskForm();
   }
@@ -2281,7 +2319,9 @@
 
     if (kind === 'pagamento' && $('#tkHasBank').checked) {
       bankData = Object.fromEntries(BANK_FIELDS.map(([key, , sel]) => [key, $(sel).value.trim()]).filter(([, v]) => v));
-      if (!bankData.pix && !bankData.account) { alert('Informe a chave Pix ou a conta bancária de quem vai receber (ou desmarque os dados bancários).'); return; }
+      BANK_ONLY[bankMode() === 'pix' ? 'bank' : 'pix'].forEach(key => { delete bankData[key]; });
+      if (bankMode() === 'pix' && !bankData.pix) { alert('Informe a chave Pix de quem vai receber (ou desmarque os dados para pagamento).'); return; }
+      if (bankMode() === 'bank' && !bankData.account) { alert('Informe a conta de quem vai receber (ou desmarque os dados para pagamento).'); return; }
     }
 
     if (kind === 'pagamento') {
@@ -2324,7 +2364,7 @@
       start = $('#tkStart').value || currentMonth();
       rec = type === 'yearly'
         ? { type: 'yearly', every: 12, month: +$('#tkMonth').value, dayFrom: df, dayTo: dt }
-        : { type: 'monthly', every: 1, dayFrom: df, dayTo: dt };
+        : { type: 'monthly', every: taskFormEvery(), dayFrom: df, dayTo: dt };
       const end = $('#tkEnd').value;
       if (end && end < start) { alert('“Termina em” não pode ser antes de “Começa em”.'); return; }
     }
@@ -2382,7 +2422,8 @@
           if (t) t.docFileId = null;
         }
       }
-      closeModals();
+      if (id) closeModals();
+      else showTaskSuccess(true, data);
       refresh();
     } catch (e) {
       if (prev) Object.assign(taskById(id), prev);
@@ -2394,6 +2435,25 @@
       submit.disabled = false; submit.innerHTML = oldHtml;
     }
   }
+
+  /* Confirmação depois de cadastrar, com atalho para lançar outro */
+  function showTaskSuccess(on, data) {
+    $('#taskForm > .modal-body').hidden = on;
+    $('#tkFoot').hidden = on;
+    $('#tkSuccess').hidden = !on;
+    $('#tkSuccessFoot').hidden = !on;
+    if (!on) return;
+    const k = data.kind;
+    $('#tkSuccessTitle').textContent = k === 'cobranca' ? 'Cobrança cadastrada' : k === 'documentacao' ? 'Pendência cadastrada' : 'Pagamento cadastrado';
+    const who = data.payee || data.chargeTo || data.docOwner;
+    $('#tkSuccessText').textContent = `${data.title}${data.expected ? ` de ${money(data.expected)}` : ''}${who ? ` · ${who}` : ''}. ${$('#tkSummary').textContent}`;
+  }
+  $('#tkAnother')?.addEventListener('click', () => {
+    $('#taskForm').reset();
+    uploads.taskDoc?.reset();
+    fillTaskForm();
+    $('#tkName').focus();
+  });
 
   /* ---------- Lançar programação (pagamento / documentação / cobrança) ---------- */
   function openPay(key, modeHint) {
@@ -2421,9 +2481,9 @@
       : mode === 'cobranca'
         ? `${icon('info', 'i-sm')}<span>Ao confirmar, a cobrança será marcada como recebida e uma <strong>receita</strong> será criada em Lançamentos na conta escolhida.</span>`
         : `${icon('info', 'i-sm')}<span>Ao confirmar, a conta será marcada como paga e uma <strong>despesa</strong> será criada em Lançamentos, reduzindo o saldo da conta escolhida.</span>`;
-    $$('[data-py="pagamento"]').forEach(el => { el.hidden = mode !== 'pagamento'; });
-    $$('[data-py="cobranca"]').forEach(el => { el.hidden = mode !== 'cobranca'; });
-    $$('[data-py="documentacao"]').forEach(el => { el.hidden = mode !== 'documentacao'; });
+    $$('[data-py]').forEach(el => { el.hidden = !el.dataset.py.split(' ').includes(mode); });
+    $('#pySec2').textContent = mode === 'cobranca' ? 'Quem pagou' : 'Quem recebeu';
+    $('#pySec3').textContent = mode === 'documentacao' ? 'Conclusão' : 'Quando';
     $('#pyAmount').required = mode === 'pagamento';
     $('#pyAcc').required = mode === 'pagamento';
     $('#pyTime').required = mode === 'pagamento';
@@ -2636,14 +2696,29 @@
     : `${(b / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
 
   /* ---------- Upload de comprovante ---------- */
+  const proofPreview = (url, type, name) => `<div class="fp-proof">
+      ${type === 'application/pdf' ? `<iframe src="${url}#toolbar=0&navpanes=0" title="Prévia de ${esc(name)}"></iframe>` : `<img src="${url}" alt="Prévia de ${esc(name)}">`}
+      <a href="${url}" target="_blank" rel="noopener">${icon('external-link', 'i-sm')}Abrir em tela cheia</a></div>`;
+  /** Prévia do arquivo já salvo, dentro do pop-up de edição/detalhes. */
+  async function showSavedProof(box, id) {
+    box.querySelector('.fp-proof')?.remove();
+    if (!id) return;
+    try {
+      const rec = await FPComprovantes.get(id);
+      if (!rec) return;
+      const url = await FPComprovantes.url(id);
+      box.querySelector('.fp-proof')?.remove();
+      box.insertAdjacentHTML('beforeend', proofPreview(url, rec.type, rec.name));
+    } catch { /* sem arquivo disponível: fica só o nome */ }
+  }
   function mountUpload(el) {
     const ctl = { file: null, preview: null, error: '' };
     const draw = () => {
       el.classList.toggle('has-file', !!ctl.file);
       const f = ctl.file;
       el.innerHTML = f
-        ? `<div class="upload-file">
-            ${ctl.preview ? `<img class="upload-thumb" src="${ctl.preview}" alt="">` : `<div class="upload-thumb">${icon('file-text')}</div>`}
+        ? `${proofPreview(ctl.preview, f.type, f.name)}<div class="upload-file">
+            <div class="upload-thumb">${icon('file-text')}</div>
             <div class="upload-name">${esc(f.name)}<small>${fileSize(f.size)}</small></div>
             <button type="button" class="icon-btn" data-up-clear aria-label="Remover arquivo">${icon('x', 'i-sm')}</button>
           </div>`
@@ -2660,7 +2735,7 @@
       if (err) { ctl.file = null; ctl.error = err; }
       else {
         ctl.file = f || null;
-        if (f && f.type.startsWith('image/')) ctl.preview = URL.createObjectURL(f);
+        if (f) ctl.preview = URL.createObjectURL(f);
       }
       draw();
     };
@@ -2742,6 +2817,8 @@
     lastFocus = document.activeElement;
     $('#modal-txview').classList.add('open');
     hydrateReceiptPreviews($('#modal-txview') || document).catch(() => {});
+    const proofBox = $('#txViewBody .mov-detail-proof-box');
+    if (proofBox) showSavedProof(proofBox, tx.receiptId);
   }
 
   /* ======================================================================
@@ -3834,7 +3911,13 @@
     $('#tabMore')?.classList.toggle('active', ['accounts', 'investments', 'reports', 'audit'].includes(view));
     fxSheet('more', false);
     fxSheet('mov', false);
-    document.documentElement.classList.toggle('fp-ov', view === 'overview');
+    const root = document.documentElement.classList;
+    root.toggle('fp-ov', view === 'overview' || view === 'tasks' || view === 'transactions');
+    root.toggle('fp-pg', view === 'tasks');
+    root.toggle('fp-doc', v === 'documentacao');
+    root.toggle('fp-mv', view === 'transactions');
+    $('#headPayBtn').hidden = view !== 'tasks';
+    if (tk) $('#headPayBtn span').textContent = NEW_LABEL[tk];
     $('#pageTitle').textContent = TITLES[v];
     $('#pageSub').innerHTML = SUBTITLES[v] || '';
     document.title = `${TITLES[v]} · Matheus do Beiju`;
@@ -3842,7 +3925,8 @@
     if (growOn) avisarPai({ type: 'fp-top' });
     // Telas com ação própria (contas, aplicações, compromissos) não mostram o botão Lançamento, para não confundir
     const hasOwnPrimaryAction = ['investments', 'accounts', 'tasks', 'audit'].includes(view);
-    $('#headTxBtn').hidden = hasOwnPrimaryAction || view === 'transactions';
+    $('#headTxBtn').hidden = hasOwnPrimaryAction;
+    $('#headTxBtn').lastChild.textContent = view === 'transactions' ? 'Novo lançamento' : 'Lançamento';
     $('.mobile-quick-add').hidden = hasOwnPrimaryAction;
     // Pagamentos e cobranças usam o mês do topo; documentação e auditoria mostram tudo
     $('#period').hidden = tk === 'documentacao' || view === 'audit';
@@ -3899,6 +3983,7 @@
         keep.dataset.receiptId = tx?.receiptId || '';
         keep.dataset.removed = '0';
         keep.querySelector('[data-tx-receipt-name]')?.replaceChildren(document.createTextNode(tx?.receiptId ? 'Comprovante já anexado' : ''));
+        showSavedProof(keep, tx?.receiptId);
       }
     }
     if (name === 'snapbatch') {
@@ -4251,6 +4336,7 @@
     if (el) el.addEventListener(s === '#tq' ? 'input' : 'change', () => { taskPage = 1; renderTasks(); });
   });
   $('#tfClear')?.addEventListener('click', clearTaskFilters);
+  $('#tfClearTop')?.addEventListener('click', clearTaskFilters);
   // Filtros menos usados ficam recolhidos em "Mais filtros"
   $('#tfMore')?.addEventListener('click', e => {
     const box = $('#taskFilters');

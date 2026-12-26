@@ -1,0 +1,99 @@
+/* Padrão único dos pop-ups (protótipo "Novo pagamento") */
+.modal-backdrop[id^="modal-"] { background: rgba(18, 27, 38, .52); }
+:is(#modal-tx, #modal-txview, #modal-account, #modal-acccheck, #modal-invest, #modal-snap, #modal-snapbatch, #modal-task, #modal-pay, #modal-receipt) {
+  --pp-ink: #16283f; --pp-muted: #5b6879; --pp-line: #e4e7ec; --pp-field: #c2cad5; --pp-green: #0e7a4d;
+}
+/* janela */
+.modal-backdrop[id^="modal-"] > .modal { background: #fff; color: var(--pp-ink); overflow: hidden; }
+.modal-backdrop[id^="modal-"] .modal-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 24px 14px !important; border-bottom: 1px solid var(--pp-line); background: #fff; }
+.modal-backdrop[id^="modal-"] .modal-head h2 { margin: 0; font-size: 18px !important; font-weight: 650; color: var(--pp-ink); letter-spacing: -.01em; }
+.modal-backdrop[id^="modal-"] .modal-head p { margin: 3px 0 0; font-size: 13.5px !important; color: var(--pp-muted); }
+.modal-backdrop[id^="modal-"] .modal-head .icon-btn { flex: none; width: 40px; height: 40px; }
+.modal-backdrop[id^="modal-"] .modal-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; gap: 14px 16px !important; padding: 18px 24px 24px !important; }
+.modal-backdrop[id^="modal-"] .modal-body > [hidden], .modal-backdrop[id^="modal-"] [hidden] { display: none !important; }
+.modal-backdrop[id^="modal-"] .modal-body > .full { grid-column: 1 / -1; }
+.modal-backdrop[id^="modal-"] .modal-foot { flex: none; display: flex; justify-content: flex-end; gap: 10px; padding: 14px 24px calc(14px + env(safe-area-inset-bottom, 0px)) !important; border-top: 1px solid var(--pp-line); background: #fbfcfd; }
+.modal-backdrop[id^="modal-"] .modal-foot .btn { min-height: 44px; padding: 0 22px; border-radius: 8px; font-size: 14.5px; font-weight: 600; justify-content: center; }
+.modal-backdrop[id^="modal-"] .modal-foot .btn-primary { background: var(--pp-green); border-color: var(--pp-green); color: #fff; box-shadow: none; }
+.modal-backdrop[id^="modal-"] .modal-foot .btn-primary:hover { background: #0b6a42; }
+
+/* etapas numeradas */
+.modal-backdrop[id^="modal-"] .fp-sec h3 { margin: 0; font-size: 14px; font-weight: 650; color: var(--pp-ink); }
+.modal-backdrop[id^="modal-"] .fp-sec h3 span { color: #8a96a6; margin-right: 4px; }
+.modal-backdrop[id^="modal-"] .fp-sec h3 em { font-style: normal; }
+.modal-backdrop[id^="modal-"] .modal-body > .fp-sec ~ .fp-sec { border-top: 1px solid var(--pp-line); padding-top: 18px; margin-top: 6px; }
+
+/* campos */
+.modal-backdrop[id^="modal-"] .field { min-width: 0; align-content: start; gap: 6px !important; }
+.modal-backdrop[id^="modal-"] .field > label:not(.check) { font-size: 13px !important; font-weight: 600; color: #34445a; }
+.modal-backdrop[id^="modal-"] .field .opt { font-weight: 400; color: #7c8899; }
+.modal-backdrop[id^="modal-"] :is(.input, .select) { width: 100%; min-width: 0; min-height: 44px !important; height: 44px !important; font-size: 15px; color: var(--pp-ink); background-color: #fff; border: 1px solid var(--pp-field); border-radius: 8px; }
+.modal-backdrop[id^="modal-"] textarea.input { height: auto !important; min-height: 64px !important; padding-block: 10px; }
+.modal-backdrop[id^="modal-"] :is(.input, .select):focus { outline: none; border-color: var(--pp-green); box-shadow: 0 0 0 3px rgba(14, 122, 77, .16); }
+.modal-backdrop[id^="modal-"] .input:disabled { background: #f0f2f5; }
+.modal-backdrop[id^="modal-"] :is(.money-input, .pay-money-input) .input { font-size: 17px !important; font-weight: 600; }
+
+/* interruptores */
+.modal-backdrop[id^="modal-"] .check { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; font-size: 14.5px; font-weight: 500; color: #24344a; }
+.modal-backdrop[id^="modal-"] .check small { display: block; font-size: 12.5px; font-weight: 400; color: #7c8899; }
+.modal-backdrop[id^="modal-"] .check input[type="checkbox"] { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 46px; height: 27px; margin: 0; border: 0; border-radius: 999px; background: var(--pp-field); cursor: pointer; transition: background .15s; }
+.modal-backdrop[id^="modal-"] .check input[type="checkbox"]::after { content: ''; position: absolute; top: 3px; left: 3px; width: 21px; height: 21px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(16, 24, 40, .28); transition: transform .15s; }
+.modal-backdrop[id^="modal-"] .check input[type="checkbox"]:checked { background: var(--pp-green); }
+.modal-backdrop[id^="modal-"] .check input[type="checkbox"]:checked::after { transform: translateX(19px); }
+.modal-backdrop[id^="modal-"] .fp-switch-field { align-self: end; }
+
+/* escolha em botões */
+.modal-backdrop[id^="modal-"] .seg { background: #eef0f3; border: 1px solid #dde1e7; border-radius: 9px; padding: 3px; gap: 3px; }
+.modal-backdrop[id^="modal-"] .seg label { min-height: 40px !important; border-radius: 7px; font-size: 14px; }
+.modal-backdrop[id^="modal-"] .seg input:checked + label { background: #fff; color: var(--pp-ink); font-weight: 650; box-shadow: 0 1px 3px rgba(16, 24, 40, .14); }
+.modal-backdrop#modal-tx #kExp:checked + label { color: var(--neg); }
+.modal-backdrop#modal-tx #kInc:checked + label { color: var(--pos); }
+.modal-backdrop[id^="modal-"] .fp-bank-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 16px; margin-top: 8px; }
+.modal-backdrop[id^="modal-"] .fp-bank-grid > .full { grid-column: 1 / -1; }
+
+/* resumo e avisos */
+.modal-backdrop[id^="modal-"] .summary { display: flex; gap: 8px; background: #f4f6f5; border: 0; border-left: 3px solid var(--pp-green); border-radius: 0 8px 8px 0; padding: 11px 14px; font-size: 14px; line-height: 1.5; color: #24344a; }
+.modal-backdrop#modal-pay .pay-head { margin: 0; border: 1px solid var(--pp-line); border-radius: 10px; }
+.modal-backdrop#modal-pay .pay-effect { margin: 0; }
+
+/* comprovante com prévia */
+.modal-backdrop[id^="modal-"] .upload { overflow: hidden; border-radius: 10px; }
+.fp-proof { display: flex; flex-direction: column; align-items: stretch; background: #f4f5f7; border-bottom: 1px solid var(--pp-line, #e4e7ec); }
+.fp-proof img { display: block; max-width: 100%; max-height: 320px; margin: 0 auto; object-fit: contain; }
+.fp-proof iframe { display: block; width: 100%; height: 320px; border: 0; background: #fff; }
+.fp-proof a { display: inline-flex; align-self: center; align-items: center; gap: 6px; padding: 8px; font-size: 13px; font-weight: 600; color: #0e7a4d; }
+.mov-detail-proof-box .fp-proof { width: 100%; border: 1px solid #e4e7ec; border-radius: 10px; margin-top: 10px; }
+.mov-detail-proof-box:has(.fp-proof) { display: block; width: 100%; max-width: none; justify-self: stretch; }
+.mov-detail-proof-box:has(.fp-proof) .mov-proof-thumb { display: none; }
+
+/* sucesso */
+.fp-success { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 32px 24px; }
+.fp-success-ico { width: 56px; height: 56px; border-radius: 50%; background: #e6f4ec; color: #0e7a4d; display: grid; place-items: center; margin-bottom: 18px; }
+.fp-success h3 { margin: 0 0 8px; font-size: 19px; }
+.fp-success p { margin: 0; max-width: 420px; font-size: 14.5px; line-height: 1.55; color: #4a5766; }
+.fp-success[hidden] { display: none; }
+
+/* computador: janela centralizada */
+@media (min-width: 761px) {
+  .modal-backdrop[id^="modal-"].open { padding: 20px !important; align-items: center !important; justify-content: center; }
+  .modal-backdrop[id^="modal-"] > .modal.modal { width: min(720px, 100%) !important; max-width: 100% !important; height: auto !important; max-height: calc(var(--fp-pop-h, 100dvh) - 40px) !important; border-radius: 12px !important; box-shadow: 0 18px 44px rgba(10, 18, 28, .3); }
+  .modal-backdrop#modal-receipt > .modal.modal { width: min(880px, 100%) !important; }
+}
+/* celular: folha que sobe de baixo */
+@media (max-width: 760px) {
+  .modal-backdrop[id^="modal-"].open { padding: 0 !important; align-items: flex-end !important; }
+  .modal-backdrop[id^="modal-"] > .modal.modal { width: 100% !important; max-width: none !important; height: 96dvh !important; max-height: 96dvh !important; border-radius: 16px 16px 0 0 !important; }
+  .modal-backdrop[id^="modal-"] .modal-head { padding: 16px 18px 12px !important; }
+  .modal-backdrop[id^="modal-"] .modal-body, .modal-backdrop[id^="modal-"] .fp-bank-grid { grid-template-columns: minmax(0, 1fr); }
+  .modal-backdrop[id^="modal-"] .modal-body { padding: 16px 18px 22px !important; }
+  .modal-backdrop[id^="modal-"] .modal-foot { padding-inline: 18px !important; }
+  .modal-backdrop[id^="modal-"] .modal-foot .btn { flex: 1; min-width: 0; padding: 0 12px; }
+  .modal-backdrop[id^="modal-"] .modal-foot .btn-primary { flex: 1.6; }
+  .modal-backdrop[id^="modal-"] :is(.input, .select) { min-height: 48px !important; height: 48px !important; font-size: 16px; }
+  .modal-backdrop[id^="modal-"] .fp-switch-field { align-self: start; }
+}
+
+/* textos longos da área de anexo quebram linha em vez de vazar */
+.modal-backdrop[id^="modal-"] .upload-drop { width: 100%; max-width: 100%; }
+.modal-backdrop[id^="modal-"] .upload-drop > div, .modal-backdrop[id^="modal-"] .upload-name { flex: 1 1 0; min-width: 0; text-align: left; }
+.modal-backdrop[id^="modal-"] .upload-drop :is(strong, small) { display: block; white-space: normal !important; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
