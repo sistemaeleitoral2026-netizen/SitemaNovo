@@ -442,7 +442,7 @@
       <span class="fx-thumb-frame" data-receipt-thumb="${esc(x.receiptId)}">${icon('file-text', 'i-sm')}</span></button>`;
   }
   /** Valores em destaque nunca cortam: reduz a fonte até caber na caixa (mín. 11px). */
-  const FX_FIT = '.fx-kpi-txt strong, .fx-mcell strong, .fx-stat-txt strong, .fx-side-big, #taskKpis .kpi-value, .acc-kpi-val, .fx-tot b, .fx-mitem-val, .fx-occ-val';
+  const FX_FIT = '.ovx-kpi strong, .ovx-totals strong, .fx-kpi-txt strong, .fx-mcell strong, .fx-stat-txt strong, .fx-side-big, #taskKpis .kpi-value, .acc-kpi-val, .fx-tot b, .fx-mitem-val, .fx-occ-val';
   function fxFitText(root = document) {
     root.querySelectorAll(FX_FIT).forEach(el => {
       el.style.fontSize = '';
@@ -608,6 +608,46 @@
   /* Visão geral: quanto são as contas do mês, o que já foi pago e o que falta. */
   let contasTab = 'open';
   const CONTAS_MAX = 8;
+
+  /* Ordenação pelos cabeçalhos das tabelas da visão geral (1º clique crescente, 2º decrescente) */
+  const ovSort = {};
+  const OV_KEYS = {
+    date: x => `${x.date} ${x.time || ''}`,
+    desc: x => x.description || '',
+    cat: x => x.category || '',
+    acc: x => (x.account ? accName(x.account) : ''),
+    bank: x => x.payee || (x.account ? accName(x.account) : ''),
+    type: x => (x.doc ? 'Documento' : x.kind === 'income' ? 'Receita' : 'Despesa'),
+    status: x => (x.scheduled || x.doc ? (x.status === 'atrasada' ? 'Atrasado' : x.done ? 'Concluído' : 'Agendado') : 'Pago'),
+    val: x => x.amount || 0,
+    proof: x => (x.receiptId ? 1 : 0),
+  };
+  function ovSorted(list, table) {
+    const s = ovSort[table];
+    if (!s) return list;
+    const get = OV_KEYS[s.key];
+    return list.slice().sort((a, b) => {
+      const va = get(a), vb = get(b);
+      return (typeof va === 'string' ? va.localeCompare(vb, 'pt-BR', { numeric: true }) : va - vb) * s.dir;
+    });
+  }
+  function ovPaintSort() {
+    $$('#view-overview th[data-osort]').forEach(th => {
+      const [table, key] = th.dataset.osort.split(':');
+      const s = ovSort[table], on = s?.key === key;
+      const label = th.textContent.trim();
+      th.innerHTML = `<button type="button" class="ovx-sort ${on ? 'on' : ''}" title="Ordenar por ${esc(label.toLowerCase())}"><span>${esc(label)}</span>${icon(on ? (s.dir > 0 ? 'sort-up' : 'sort-down') : 'sort', 'i-xs')}</button>`;
+      th.setAttribute('aria-sort', on ? (s.dir > 0 ? 'ascending' : 'descending') : 'none');
+    });
+  }
+  document.addEventListener('click', e => {
+    const th = e.target.closest('#view-overview th[data-osort]');
+    if (!th) return;
+    const [table, key] = th.dataset.osort.split(':');
+    ovSort[table] = { key, dir: ovSort[table]?.key === key ? -ovSort[table].dir : 1 };
+    if (table === 'recent') ovPage = 1;
+    render();
+  });
   function renderContasMes(k) {
     const box = $('#ovContas');
     if (!box) return;
@@ -624,44 +664,70 @@
     const ms = months(); // do mais novo para o mais antigo
     const i = ms.indexOf(k);
     const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
-    const list = contasTab === 'paid' ? paid : [...old, ...open];
+    const list = ovSorted(contasTab === 'paid' ? paid : [...old, ...open], 'contas');
     const rows = list.slice(0, CONTAS_MAX).map(x => {
       const late = x.status === 'atrasada';
-      const sub = contasTab === 'paid'
-        ? `Pago em ${fullDate(x.date)}${x.payee ? ` · ${esc(x.payee)}` : ''}`
-        : `${late ? 'Venceu' : 'Vence'} em ${fullDate(x.date)}${x.payee ? ` · ${esc(x.payee)}` : ''}`;
+      const st = !x.scheduled ? ['is-ok', 'Pago'] : late ? ['is-late', 'Vencida'] : ['is-wait', x.status === 'hoje' ? 'Vence hoje' : 'A vencer'];
+      const bank = x.payee || (x.account && accName(x.account) !== '—' ? accName(x.account) : '');
       const action = x.scheduled
-        ? (canOperate() ? `<button type="button" class="fp-pay-btn" data-pay="${x.id.slice(6)}">Pagar</button>` : '')
-        : `<button type="button" class="fp-pay-btn is-ghost" data-view-tx="${x.id}">Ver</button>`;
-      return `<li class="${late ? 'is-late' : ''}">
-        <span class="fp-cm-item"><strong>${esc(x.description)}</strong><small>${sub}</small></span>
-        <span class="fp-cm-val num">${x.amount ? money(x.amount) : 'a definir'}</span>
-        ${action}
-      </li>`;
+        ? (canOperate() ? `<button type="button" class="ovx-pay" data-pay="${x.id.slice(6)}">Pagar</button>` : '—')
+        : `<button type="button" class="ovx-pay is-ghost" data-view-tx="${x.id}">Ver</button>`;
+      return `<tr>
+        <td data-label="Status"><span class="ovx-status ${st[0]}">${st[1]}</span></td>
+        <td data-label="Conta" class="ovx-strong">${esc(x.description)}</td>
+        <td data-label="${x.scheduled ? 'Vencimento' : 'Pago em'}" class="num ${late ? 'neg' : ''}">${fullDate(x.date)}</td>
+        <td data-label="Fornecedor / Banco">${bank ? esc(bank) : '—'}</td>
+        <td data-label="Valor" class="t-right num ovx-strong">${x.amount ? money(x.amount) : 'a definir'}</td>
+        <td class="ovx-act">${action}</td>
+      </tr>`;
     }).join('');
+    const nOpen = old.length + open.length;
+    const kpis = $('#ovStats');
+    if (kpis) {
+      const bal = totalBalance(k);
+      const kpi = (attr, label, ico, tone, val, cls, sub) => `<button type="button" class="ovx-card ovx-kpi" ${attr}>
+        <span class="ovx-kpi-top"><span>${label}</span><i class="${tone}">${icon(ico, 'i-sm')}</i></span>
+        <strong class="num ${cls}">${val}</strong><small>${sub}</small></button>`;
+      kpis.innerHTML =
+        kpi('data-go="accounts"', 'Saldo total em contas', 'ph-wallet', '', fxMoney(bal), bal < 0 ? 'neg' : '', 'Saldo consolidado (todas as contas)') +
+        kpi('data-go="transactions"', 'Total de contas do mês', 'ph-clipboard-text', 'is-blue', money(total), '', `<b class="pos">${share}% pago</b> • ${name}/${k.slice(0, 4)}`) +
+        kpi('data-cm-go="topay"', 'Falta pagar', 'ph-calendar-blank', 'is-amber', money(vOpen), 'amber', plural(open.length, 'conta pendente', 'contas pendentes')) +
+        kpi('data-go="investments"', 'Patrimônio investido', 'ph-chart-bar', 'is-green', money(invTotal()), '', 'Aplicações, renda fixa e outros investimentos');
+    }
+    const short = `${name.slice(0, 3)}/${k.slice(2, 4)}`;
     box.innerHTML = `
-      <div class="fp-cm-head">
-        <h2>Contas de ${name}/${k.slice(0, 4)}</h2>
-        <div class="fp-cm-nav">
-          <button type="button" data-cm-month="${ms[i + 1] || ''}" ${ms[i + 1] ? '' : 'disabled'} aria-label="Mês anterior">${icon('chevron-left', 'i-sm')}</button>
-          <button type="button" data-cm-month="${ms[i - 1] || ''}" ${i > 0 ? '' : 'disabled'} aria-label="Próximo mês">${icon('chevron-right', 'i-sm')}</button>
+      <div class="ovx-head">
+        <div class="ovx-row">
+          <div><h3>Contas de ${name}/${k.slice(0, 4)}</h3><p>Acompanhamento de liquidação das despesas do mês</p></div>
+          <div class="ovx-nav">
+            <button type="button" data-cm-month="${ms[i + 1] || ''}" ${ms[i + 1] ? '' : 'disabled'} aria-label="Mês anterior">${icon('chevron-left', 'i-sm')}</button>
+            <span>${short}</span>
+            <button type="button" data-cm-month="${ms[i - 1] || ''}" ${i > 0 ? '' : 'disabled'} aria-label="Próximo mês">${icon('chevron-right', 'i-sm')}</button>
+          </div>
+        </div>
+        <div class="ovx-totals">
+          <button type="button" data-go="transactions"><span>Total do mês</span><strong class="num">${money(total)}</strong></button>
+          <button type="button" class="is-green" data-cm-go="paid"><span>Já foi pago</span><strong class="num">${money(vPaid)}</strong><em>${plural(paid.length, 'pagamento', 'pagamentos')}</em></button>
+          <button type="button" class="is-amber" data-cm-go="topay"><span>Falta pagar</span><strong class="num">${money(vOpen)}</strong><em>${plural(open.length, 'conta', 'contas')}</em></button>
+        </div>
+        <div class="ovx-progress"><div role="img" aria-label="${share}% das contas de ${name} pagas"><span style="width:${share}%"></span></div><b class="num">${share}% pago</b></div>
+        ${old.length ? `<button type="button" class="ovx-alert" data-cm-go="late">${icon('info', 'i-sm')}<span>Além disso, <strong class="num">${money(vOld)}</strong> em ${plural(old.length, 'conta atrasada', 'contas atrasadas')} de meses anteriores.</span></button>` : ''}
+        ${noValue || estimated ? `<p>${[noValue ? `${plural(noValue, 'conta sem valor definido (não entra', 'contas sem valor definido (não entram')} na soma)` : '', estimated ? `${plural(estimated, 'valor estimado', 'valores estimados')} pelo último pagamento` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
+        <div class="ovx-tabs" role="tablist" aria-label="Contas do mês">
+          <button type="button" class="${contasTab === 'open' ? 'on' : ''}" data-cm-tab="open">Falta pagar (${nOpen})</button>
+          <button type="button" class="${contasTab === 'paid' ? 'on' : ''}" data-cm-tab="paid">Já pago (${paid.length})</button>
         </div>
       </div>
-      <div class="fp-cm-totals">
-        <div class="fp-cm-total"><span>Total de contas do mês</span><strong class="num">${money(total)}</strong></div>
-        <button type="button" class="fp-cm-paid" data-cm-go="paid"><span>Já foi pago</span><strong class="num">${money(vPaid)}</strong><small>${plural(paid.length, 'pagamento', 'pagamentos')} · ver todos</small></button>
-        <button type="button" class="fp-cm-open" data-cm-go="topay"><span>Falta pagar</span><strong class="num">${money(vOpen)}</strong><small>${plural(open.length, 'conta', 'contas')} · ver todas</small></button>
-      </div>
-      <div class="fp-cm-bar" role="img" aria-label="${share}% das contas de ${name} pagas"><span style="width:${share}%"></span></div>
-      <div class="fp-cm-share">${share}% pago</div>
-      ${old.length ? `<button type="button" class="fp-cm-alert" data-cm-go="late">${icon('info', 'i-sm')}<span>Além disso, <strong class="num">${money(vOld)}</strong> em ${plural(old.length, 'conta atrasada', 'contas atrasadas')} de meses anteriores.</span></button>` : ''}
-      ${noValue || estimated ? `<p class="fp-cm-note">${[noValue ? `${plural(noValue, 'conta sem valor definido (não entra', 'contas sem valor definido (não entram')} na soma)` : '', estimated ? `${plural(estimated, 'valor estimado', 'valores estimados')} pelo último pagamento` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
-      <div class="fp-chips" role="tablist" aria-label="Contas do mês">
-        <button type="button" class="${contasTab === 'open' ? 'on' : ''}" data-cm-tab="open">Falta pagar (${old.length + open.length})</button>
-        <button type="button" class="${contasTab === 'paid' ? 'on' : ''}" data-cm-tab="paid">Já pago (${paid.length})</button>
-      </div>
-      <ul class="fp-cm-list">${rows || `<li class="fp-cm-empty">${contasTab === 'paid' ? 'Nada pago neste mês.' : 'Nenhuma conta pendente neste mês.'}</li>`}</ul>
-      ${list.length > CONTAS_MAX ? `<button type="button" class="fp-cm-more" data-cm-go="${contasTab === 'paid' ? 'paid' : 'topay'}">Ver as ${list.length} em Movimentações</button>` : ''}`;
+      <div class="ovx-body">
+        <div class="ovx-scroll">
+          <table class="ovx-table ovx-contas-table">
+            <thead><tr><th data-osort="contas:status">Status</th><th data-osort="contas:desc">Descrição da conta</th><th data-osort="contas:date">${contasTab === 'paid' ? 'Pago em' : 'Vencimento'}</th><th data-osort="contas:bank">Fornecedor / Banco</th><th class="t-right" data-osort="contas:val">Valor (R$)</th><th>Ação</th></tr></thead>
+            <tbody>${rows || `<tr><td colspan="6" class="ovx-empty">${contasTab === 'paid' ? 'Nada pago neste mês.' : 'Nenhuma conta pendente neste mês.'}</td></tr>`}</tbody>
+          </table>
+        </div>
+        ${list.length > CONTAS_MAX ? `<button type="button" class="ovx-more" data-cm-go="${contasTab === 'paid' ? 'paid' : 'topay'}">Ver as ${list.length} em Movimentações</button>` : ''}
+      </div>`;
+    ovPaintSort();
   }
 
   /** Abre Movimentações no mesmo mês, já com a situação filtrada. */
@@ -734,7 +800,7 @@
     const kM = $('#ovKpisM');
     if (kM) kM.innerHTML = fxKpis(list);
     box.innerHTML = `
-      <div class="block fx-month">
+      <div class="ovx-card fx-month">
         <div class="fx-month-title">${icon('ph-calendar-blank')}<span>Este mês <em>(${mesAno(k)})</em></span></div>
         <div class="fx-mgrid">
           ${cell('Receitas', money(inc), 'pos', aReceber ? `+ ${money(aReceber)} a receber` : '')}
@@ -742,7 +808,7 @@
           ${cell('Resultado do mês', fxMoney(net), fxCls(net))}
         </div>
       </div>
-      <div class="block fx-month">
+      <div class="ovx-card fx-month">
         <div class="fx-month-title">${icon('ph-calendar-blank')}<span>Próximo mês <em>(${mesAno(next)})</em></span></div>
         <div class="fx-mgrid">
           ${cell('Previsto (receitas)', money(pInc), 'pos')}
@@ -751,39 +817,20 @@
         </div>
       </div>`;
 
-    // Saldo em contas e patrimônio investido
-    const stats = $('#ovStats');
-    if (stats) {
-      let varInv = 0, temVar = false;
-      state.investments.forEach(inv => { const l = snapsOf(inv.id); if (l.length > 1) { temVar = true; varInv += l.at(-1).balance - l.at(-2).balance; } });
-      const chipInv = temVar && Math.abs(varInv) > 0.004 ? ` <span class="fx-stat-chip ${varInv < 0 ? 'is-neg' : ''}">${varInv < 0 ? '−' : '+'} ${money(Math.abs(varInv))}</span>` : '';
-      stats.innerHTML = `
-        <button type="button" class="block fx-stat is-blue" data-go="accounts">
-          <span class="fx-stat-ico">${icon('ph-wallet')}</span>
-          <span class="fx-stat-txt"><span class="fx-stat-label">Saldo <span class="fx-dsk">total </span>em contas</span><strong class="num ${totalBalance(k) < 0 ? 'neg' : ''}">${fxMoney(totalBalance(k))}</strong><small>Saldo consolidado (todas as contas)</small></span>
-          <span class="fx-stat-go">${icon('chevron-right')}</span>
-        </button>
-        <button type="button" class="block fx-stat is-green" data-go="investments">
-          <span class="fx-stat-ico">${icon('ph-chart-bar')}</span>
-          <span class="fx-stat-txt"><span class="fx-stat-label">Patrimônio investido</span><strong class="num">${money(invTotal())}${chipInv}</strong><small>Aplicações, renda fixa e outros investimentos</small></span>
-          <span class="fx-stat-go">${icon('chevron-right')}</span>
-        </button>`;
-    }
-
     // Próximos vencimentos (barra colorida pelo prazo)
     const today = todayISO();
-    const prox = sched.slice().sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
-    $('#numNext').innerHTML = prox.length ? prox.map(x => {
+    const prox = sched.slice().sort((a, b) => a.date.localeCompare(b.date)).slice(0, 11); // preenche a altura do bloco
+    $('#numNext').innerHTML = prox.length ? ovSorted(prox, 'next').map(x => {
       const d = daysBetween(today, x.date);
-      const urg = d < 0 ? 'is-late' : d <= 3 ? 'is-soon' : d <= 7 ? 'is-week' : 'is-later';
+      const tone = d < 0 ? 'neg' : d <= 7 ? 'amber' : '';
       const quando = d < 0 ? `${-d} dia${d === -1 ? '' : 's'} atrasado` : d === 0 ? 'Vence hoje' : `Vence em ${d} dia${d === 1 ? '' : 's'}`;
-      return `<tr class="${urg}" title="${quando}">
-        <td class="col-date num">${fullDate(x.date)}</td>
-        <td><span class="fx-desc">${esc(x.description)}</span></td>
-        <td class="col-cat">${esc(x.category)}</td>
-        <td class="t-right col-val num ${x.kind === 'income' ? 'pos' : ''}">${x.amount ? money(x.amount) : '<span class="fx-none">a definir</span>'}</td>
+      return `<tr title="${quando}">
+        <td class="num ovx-date ${tone}">${fullDate(x.date)}</td>
+        <td class="ovx-strong">${esc(x.description)}</td>
+        <td class="col-cat"><span class="ovx-pillcat" style="--c:${ovxColor(x.category)}">${esc(x.category)}</span></td>
+        <td class="t-right num ovx-strong ${x.kind === 'income' ? 'pos' : ''}">${x.amount ? money(x.amount) : '<span class="fx-none">a definir</span>'}</td>
       </tr>`;
-    }).join('') : '<tr><td colspan="4" class="fx-empty">Nenhum vencimento agendado.</td></tr>';
+    }).join('') : '<tr><td colspan="4" class="ovx-empty">Nenhum vencimento agendado.</td></tr>';
 
     // Atalhos: compromissos, contas e investimentos
     const side = $('#ovSide');
@@ -793,25 +840,14 @@
       const late = pend.filter(o => o.status === 'atrasada').length;
       const nInv = state.investments.length;
       const nAcc = state.accounts.length;
-      side.innerHTML = `
-        <button type="button" class="block fx-sidecard ${late ? 'is-late' : ''}" data-go="pagamentos">
-          <span class="fx-side-ico">${icon('ph-clipboard-text')}</span>
-          <span class="fx-side-txt"><span class="fx-side-title">Compromissos pendentes</span><strong class="fx-side-big">${pend.length}</strong>
-          <small>${late ? `${late} atrasado${late === 1 ? '' : 's'} · ` : ''}Pagamentos, cobranças e documentações</small></span>
-          <span class="fx-side-go">${icon('chevron-right')}</span>
-        </button>
-        <button type="button" class="block fx-sidecard" data-go="accounts">
-          <span class="fx-side-ico">${icon('ph-bank')}</span>
-          <span class="fx-side-txt"><span class="fx-side-title">Contas</span><span class="fx-side-strong">${nAcc} conta${nAcc === 1 ? '' : 's'} cadastrada${nAcc === 1 ? '' : 's'}</span>
-          <small>Saldo total: <b class="num ${fxCls(totalBalance(k))}">${fxMoney(totalBalance(k))}</b></small></span>
-          <span class="fx-side-go">${icon('chevron-right')}</span>
-        </button>
-        <button type="button" class="block fx-sidecard" data-go="investments">
-          <span class="fx-side-ico">${icon('ph-chart-bar')}</span>
-          <span class="fx-side-txt"><span class="fx-side-title">Investimentos</span><span class="fx-side-strong">${nInv} aplicaç${nInv === 1 ? 'ão ativa' : 'ões ativas'}</span>
-          <small>Total investido: <b class="num pos">${money(invTotal())}</b></small></span>
-          <span class="fx-side-go">${icon('chevron-right')}</span>
-        </button>`;
+      const card = (go, body) => `<button type="button" class="ovx-card ovx-sidecard" data-go="${go}"><span>${body}</span>${icon('chevron-right', 'i-sm')}</button>`;
+      side.innerHTML =
+        card('pagamentos', `<span>Compromissos pendentes</span><strong class="ovx-big num">${pend.length}</strong>
+          <small class="${late ? 'neg' : ''}">${late ? `${late} atrasado${late === 1 ? '' : 's'} · ` : ''}Pagamentos, cobranças e documentações</small>`) +
+        card('accounts', `<span>Contas</span><strong>${nAcc} conta${nAcc === 1 ? '' : 's'} cadastrada${nAcc === 1 ? '' : 's'}</strong>
+          <small>Saldo total: <b class="num ${fxCls(totalBalance(k))}">${fxMoney(totalBalance(k))}</b></small>`) +
+        card('investments', `<span>Investimentos</span><strong>${nInv} aplicaç${nInv === 1 ? 'ão ativa' : 'ões ativas'}</strong>
+          <small>Total investido: <b class="num pos">${money(invTotal())}</b></small>`);
     }
 
     // Resumo do período
@@ -825,6 +861,27 @@
         <tr><td>Saídas (${mesMin(k)})</td><td class="t-right num neg">${exp ? `− ${money(exp)}` : money(0)}</td></tr>
         <tr class="fx-resumo-total"><td>Saldo final (${mesMin(k)})</td><td class="t-right num ${totalBalance(k) < 0 ? 'neg' : 'pos'}">${fxMoney(totalBalance(k))}</td></tr>`;
     }
+  }
+
+  const OVX_COLORS = { 'Moradia': '#2563EB', 'Outros': '#8B5CF6', 'Transporte': '#F59E0B', 'Compras': '#EF4444', 'Contas da casa': '#06B6D4', 'Saúde': '#10B981' };
+  const ovxColor = c => OVX_COLORS[c] || catColor(c);
+  function ovxDonut(list) {
+    const groups = {};
+    list.filter(x => x.kind === 'expense').forEach(x => { groups[x.category] = (groups[x.category] || 0) + (x.amount || 0); });
+    let rows = Object.entries(groups).filter(r => r[1] > 0).sort((a, b) => b[1] - a[1]);
+    const total = rows.reduce((t, r) => t + r[1], 0);
+    if (!total) return '<div class="ovx-empty">Sem despesas neste período.</div>';
+    if (rows.length > 6) rows = [...rows.slice(0, 5), ['Demais categorias', rows.slice(5).reduce((t, r) => t + r[1], 0)]];
+    const R = 50, C = 2 * Math.PI * R, gap = rows.length > 1 ? 1.4 : 0;
+    let off = 0;
+    const arcs = rows.map(([c, v]) => {
+      const len = (v / total) * C;
+      const a = `<circle cx="60" cy="60" r="${R}" fill="none" stroke="${ovxColor(c)}" stroke-width="15" stroke-dasharray="${Math.max(len - gap, 0.01)} ${C}" stroke-dashoffset="${-off}"><title>${esc(c)}: ${money(v)}</title></circle>`;
+      off += len;
+      return a;
+    }).join('');
+    return `<div class="ovx-donut"><svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(-90 60 60)">${arcs}</g></svg><div><span>Total</span><strong class="num">${money(total)}</strong></div></div>
+      <ul class="ovx-legend">${rows.map(([c, v]) => `<li><i style="background:${ovxColor(c)}"></i><span>${esc(c)}</span><b class="num">${money(v)}</b><em class="num">${Math.round((v / total) * 100)}%</em></li>`).join('')}</ul>`;
   }
 
   /* Últimos lançamentos: abas, filtros e paginação */
@@ -848,15 +905,15 @@
   const recentSit = x => (x.doc ? (x.done ? 'done' : x.status === 'atrasada' ? 'late' : 'open')
     : x.scheduled ? (x.status === 'atrasada' ? 'late' : 'open') : 'done');
   function fillRecentFilters() {
-    const fill = (sel, values) => {
+    const fill = (sel, values, all) => {
       const el = $(sel);
       if (!el) return;
       const cur = el.value;
-      el.innerHTML = '<option value="all">Todas</option>' + values.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+      el.innerHTML = `<option value="all">${all}</option>` + values.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
       el.value = values.some(([v]) => v === cur) ? cur : 'all';
     };
-    fill('#oCat', [...new Set(ovRecent.map(x => x.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')).map(c => [c, c]));
-    fill('#oAcc', [...new Set(ovRecent.map(x => x.account).filter(Boolean))].map(a => [a, accName(a)]).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')));
+    fill('#oCat', [...new Set(ovRecent.map(x => x.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')).map(c => [c, c]), 'Categoria: Todas');
+    fill('#oAcc', [...new Set(ovRecent.map(x => x.account).filter(Boolean))].map(a => [a, accName(a)]).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')), 'Conta: Todas');
   }
   function renderRecent() {
     const q = ($('#oq')?.value || '').trim().toLowerCase();
@@ -874,12 +931,12 @@
       b.dataset.label ||= b.textContent.trim();
       b.textContent = `${b.dataset.label} (${counts[b.dataset.ovtab]})`;
     });
-    const list = ovTab === 'all' ? base : base.filter(x => recentType(x) === ovTab);
+    const list = ovSorted(ovTab === 'all' ? base : base.filter(x => recentType(x) === ovTab), 'recent');
     const pages = Math.max(1, Math.ceil(list.length / OV_PAGE));
     ovPage = Math.min(Math.max(1, ovPage), pages);
     const start = (ovPage - 1) * OV_PAGE;
     $('#recentRows').innerHTML = list.slice(start, start + OV_PAGE).map(overviewTxRow).join('')
-      || `<tr><td colspan="9" class="fx-empty">${OV_TABS[ovTab].empty}</td></tr>`;
+      || `<tr><td colspan="9" class="ovx-empty">${OV_TABS[ovTab].empty}</td></tr>`;
     hydrateReceiptPreviews($('#view-overview') || document).catch(() => {});
     const has = Boolean(q || fk !== 'all' || fc !== 'all' || fa !== 'all' || fs !== 'all' || fp !== 'all');
     const clr = $('#oClear');
@@ -2902,10 +2959,9 @@
     renderNumbers(k, list, [...overdue, ...sched], next, overdue);
     renderContasMes(k);
     const catMes = `${MONTHS_FULL[+k.slice(5) - 1].slice(0, 3)}<span class="fx-dsk">${MONTHS_FULL[+k.slice(5) - 1].slice(3)}</span>/${k.slice(0, 4)}`;
-    $('#catMeta').innerHTML = sched.some(x => x.kind === 'expense')
-      ? `(${catMes}<span class="fx-dsk">${schedMonths.length > 1 ? ` + agendados até ${nextName.toLowerCase()}` : ' + agendados'}</span>)`
-      : `(${catMes})`;
-    $('#catTop').innerHTML = catDonut([...list, ...sched], 6);
+    $('#catMeta').textContent = `${monthLabel(k).replace(' ', '/')}${sched.some(x => x.kind === 'expense')
+      ? (schedMonths.length > 1 ? ` + agendados até ${nextName.toLowerCase()}` : ' + agendados') : ''}`;
+    $('#catTop').innerHTML = ovxDonut([...list, ...sched]);
     const recent = [...sched, ...docEntries(schedMonths.length ? schedMonths : [k], k), ...list].sort((a, b) => b.date.localeCompare(a.date) || (b.time || '').localeCompare(a.time || ''));
     ovRecent = recent;
     fillRecentFilters();
@@ -3778,6 +3834,7 @@
     $('#tabMore')?.classList.toggle('active', ['accounts', 'investments', 'reports', 'audit'].includes(view));
     fxSheet('more', false);
     fxSheet('mov', false);
+    document.documentElement.classList.toggle('fp-ov', view === 'overview');
     $('#pageTitle').textContent = TITLES[v];
     $('#pageSub').innerHTML = SUBTITLES[v] || '';
     document.title = `${TITLES[v]} · Matheus do Beiju`;
@@ -4101,7 +4158,7 @@
   $('#oMore')?.addEventListener('click', e => {
     const open = e.currentTarget.getAttribute('aria-expanded') !== 'true';
     e.currentTarget.setAttribute('aria-expanded', String(open));
-    $$('#view-overview .fx-extra').forEach(el => { el.hidden = !open; });
+    $$('#view-overview .ovx-extra').forEach(el => { el.hidden = !open; });
     renderRecent();
   });
   $('#oClear')?.addEventListener('click', () => {
@@ -4615,7 +4672,7 @@
 (() => {
   const root = document.querySelector('.content');
   if (!root) return;
-  const SELECTOR = '.inv-table, .acc-hist, .occ-sheet, .audit-table';
+  const SELECTOR = '.inv-table, .acc-hist, .occ-sheet, .audit-table, .ovx-recent-table';
   const label = () => root.querySelectorAll(SELECTOR).forEach(table => {
     table.classList.add('fp-cards');
     const names = [...table.querySelectorAll('thead th')].map(th => th.textContent.replace(/[\u2190-\u21ff\u25b2-\u25bf]/g, '').trim());
